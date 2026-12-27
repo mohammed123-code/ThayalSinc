@@ -107,6 +107,7 @@ class ResponsiveShell extends StatelessWidget {
                       child: BrandWordmark(
                         isTamil: isTamil,
                         titleSize: 19,
+                        showTagline: false,
                       ),
                     ),
                     const MeasuringTapeRule(height: 8),

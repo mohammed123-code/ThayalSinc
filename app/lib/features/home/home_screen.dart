@@ -67,14 +67,9 @@ class HomeScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                      child: SewingMachineBanner(
-                        height: 58,
-                        caption: _isTa
-                            ? 'ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'
-                            : 'Measure once, stitch always.',
-                      ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      child: SewingMachineBanner(height: 58),
                     ),
                     Padding(
                       padding: const EdgeInsets.all(20),

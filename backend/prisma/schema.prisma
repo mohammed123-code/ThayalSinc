@@ -83,6 +83,12 @@ model User {
   deletionRequests DataDeletionRequest[] @relation("DeletionRequester")
   resolvedDeletion DataDeletionRequest[] @relation("DeletionResolver")
 
+  // Phase 2A relations
+  ownedCustomers   Customer[]            @relation("CustomerOwner")
+  linkedCustomers  Customer[]            @relation("CustomerLinkedUser")
+  customTemplates  MeasurementTemplate[] @relation("TemplateOwner")
+  measurements     Measurement[]         @relation("MeasurementRecorder")
+
   @@map("users")
 }
 
@@ -157,3 +163,99 @@ model DataDeletionRequest {
   @@index([userId])
   @@map("data_deletion_requests")
 }
+
+// ============================================================
+// Phase 2A Tables: Customers, Templates, Measurements
+// ============================================================
+
+model Customer {
+  id                        String   @id @default(uuid()) @db.Uuid
+  ownerTailorId             String   @map("owner_tailor_id") @db.Uuid
+  linkedUserId              String?  @map("linked_user_id") @db.Uuid
+  familyGroupId             String   @map("family_group_id") @db.Uuid
+  isFamilyPrimary           Boolean  @default(true) @map("is_family_primary")
+  name                      String   @db.VarChar(120)
+  relationship              String?  @db.VarChar(60)
+  phoneEncrypted            String   @map("phone_encrypted")
+  phoneHash                 String   @map("phone_hash")
+  phoneLast4                String   @map("phone_last4") @db.VarChar(4)
+  hasSmartphone             Boolean  @default(false) @map("has_smartphone")
+  notesEncrypted            String?  @map("notes_encrypted")
+  measurementRecheckMonths  Int      @default(6) @map("measurement_recheck_months")
+  isArchived                Boolean  @default(false) @map("is_archived")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+
+  ownerTailor  User          @relation("CustomerOwner", fields: [ownerTailorId], references: [id], onDelete: Cascade)
+  linkedUser   User?         @relation("CustomerLinkedUser", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  measurements Measurement[]
+
+  @@index([ownerTailorId, isArchived])
+  @@index([ownerTailorId, phoneHash])
+  @@index([familyGroupId])
+  @@index([linkedUserId])
+  @@map("customers")
+}
+
+model MeasurementTemplate {
+  id            String   @id @default(uuid()) @db.Uuid
+  ownerTailorId String?  @map("owner_tailor_id") @db.Uuid
+  nameEn        String   @map("name_en") @db.VarChar(100)
+  nameTa        String   @map("name_ta") @db.VarChar(100)
+  garmentCode   String   @map("garment_code") @db.VarChar(50)
+  isSystem      Boolean  @default(false) @map("is_system")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  ownerTailor  User?                      @relation("TemplateOwner", fields: [ownerTailorId], references: [id], onDelete: Cascade)
+  fields       MeasurementTemplateField[]
+  measurements Measurement[]
+
+  @@index([ownerTailorId, isActive])
+  @@index([isSystem, garmentCode])
+  @@map("measurement_templates")
+}
+
+model MeasurementTemplateField {
+  id         String  @id @default(uuid()) @db.Uuid
+  templateId String  @map("template_id") @db.Uuid
+  fieldKey   String  @map("field_key") @db.VarChar(64)
+  labelEn    String  @map("label_en") @db.VarChar(100)
+  labelTa    String  @map("label_ta") @db.VarChar(100)
+  sortOrder  Int     @default(0) @map("sort_order")
+  isRequired Boolean @default(false) @map("is_required")
+  isCustom   Boolean @default(false) @map("is_custom")
+  isActive   Boolean @default(true) @map("is_active")
+
+  template MeasurementTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, fieldKey])
+  @@index([templateId, isActive, sortOrder])
+  @@map("measurement_template_fields")
+}
+
+model Measurement {
+  id               String          @id @default(uuid()) @db.Uuid
+  customerId       String          @map("customer_id") @db.Uuid
+  templateId       String          @map("template_id") @db.Uuid
+  recordedById     String          @map("recorded_by_id") @db.Uuid
+  versionNumber    Int             @map("version_number")
+  unitUsed         MeasurementUnit @map("unit_used")
+  valuesEncrypted  String          @map("values_encrypted")
+  notesEncrypted   String?         @map("notes_encrypted")
+  templateSnapshot Json            @map("template_snapshot")
+  takenAt          DateTime        @default(now()) @map("taken_at")
+  recheckDueAt     DateTime        @map("recheck_due_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  customer   Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  template   MeasurementTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  recordedBy User                @relation("MeasurementRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, templateId, versionNumber])
+  @@index([customerId, templateId, versionNumber])
+  @@index([recheckDueAt])
+  @@map("measurements")
+}
+

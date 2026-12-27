@@ -11,6 +11,7 @@ import 'features/admin/admin_console_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'features/auth/role_selection_screen.dart';
+import 'features/customers/customers_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/profile/profile_screen.dart';
 
@@ -132,12 +133,10 @@ class _AuthenticatedShellState extends State<AuthenticatedShell> {
           user: widget.user,
           language: widget.language,
         ),
-      AppDestination.customers => EmptyStateView(
-          icon: Icons.people_outline,
-          title: isTa ? 'வாடிக்கையாளர்கள்' : 'Customers',
-          subtitle: isTa
-              ? 'விரைவில் வருகிறது — வாடிக்கையாளர் விவரங்கள் மற்றும் அளவுகள் இங்கே நிர்வகிக்கப்படும்.'
-              : 'Coming soon — customer records and measurements will be managed here.',
+      AppDestination.customers => CustomersScreen(
+          api: widget.api,
+          language: widget.language,
+          defaultUnit: widget.user.unitPreference,
         ),
       AppDestination.orders => EmptyStateView(
           icon: Icons.receipt_long_outlined,

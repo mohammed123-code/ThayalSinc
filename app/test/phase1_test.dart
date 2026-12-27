@@ -11,6 +11,8 @@ import 'package:thaiyalsync_app/core/widgets/tailor_widgets.dart';
 import 'package:thaiyalsync_app/features/auth/login_screen.dart';
 import 'package:thaiyalsync_app/features/auth/otp_screen.dart';
 import 'package:thaiyalsync_app/features/auth/role_selection_screen.dart';
+import 'package:thaiyalsync_app/features/customers/customer_form_screen.dart';
+import 'package:thaiyalsync_app/features/customers/customers_screen.dart';
 import 'package:thaiyalsync_app/features/home/home_screen.dart';
 import 'package:thaiyalsync_app/features/profile/profile_screen.dart';
 
@@ -202,11 +204,82 @@ void main() {
 
     expect(
       find.text('ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'),
-      findsWidgets,
+      findsOneWidget,
     );
     expect(find.text('வீட்டுத் தையல்காரர்'), findsOneWidget);
     expect(find.text('சேவை வழங்குநர் (ஒப்புதல் தேவை)'), findsOneWidget);
     expect(find.text('விரைவில் வருகிறது'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tagline appears only once per screen on Login and Home',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: LoginScreen(
+          api: ApiClient(),
+          language: 'en',
+          onLanguageChanged: (_) {},
+          onOtpSent: (_, __) {},
+        ),
+      ),
+    );
+    expect(find.text('Measure once, stitch always.'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AuthenticatedShell(
+          api: ApiClient(),
+          user: tailorUser,
+          language: 'en',
+          onLanguageChanged: (_) {},
+          onUserUpdated: (_) {},
+          onSignOut: () {},
+        ),
+      ),
+    );
+    expect(find.text('Measure once, stitch always.'), findsOneWidget);
+  });
+
+  testWidgets('Phase 2A CustomerFormScreen & CustomersScreen render in English and Tamil',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CustomerFormScreen(
+          api: ApiClient(),
+          language: 'ta',
+        ),
+      ),
+    );
+    expect(find.text('புதிய வாடிக்கையாளர்'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: CustomersScreen(
+            api: ApiClient(),
+            language: 'en',
+            defaultUnit: 'in',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Add Customer'), findsOneWidget);
+    expect(find.text('Templates'), findsOneWidget);
+    expect(find.text('Re-check due'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -230,6 +303,15 @@ void main() {
     expect(find.text('Needs approval'), findsOneWidget);
     expect(find.text('Organisation Tailor'), findsNothing);
     expect(find.text('Admin'), findsNothing);
+
+    // Tapping Customer then Home Tailor keeps only Home Tailor selected (single-select).
+    await tester.tap(find.text('Customer'));
+    await tester.pump();
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+
+    await tester.tap(find.text('Home Tailor'));
+    await tester.pump();
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
   });
 
   testWidgets('ResponsiveShell renders web sidebar with Material ancestor',

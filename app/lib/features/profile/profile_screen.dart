@@ -271,17 +271,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           _isTa ? 'நிர்வாகப் பலகம்' : 'Admin Console',
                         ),
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                    OutlinedButton.icon(
-                      onPressed: _openDeletionDialog,
-                      icon: const Icon(Icons.delete_outline),
-                      label: Text(
-                        _isTa
-                            ? 'தரவு நீக்கக் கோரிக்கை'
-                            : 'Request data deletion',
+                    ] else ...[
+                      OutlinedButton.icon(
+                        onPressed: _openDeletionDialog,
+                        icon: const Icon(Icons.delete_outline),
+                        label: Text(
+                          _isTa
+                              ? 'தரவு நீக்கக் கோரிக்கை'
+                              : 'Request data deletion',
+                        ),
                       ),
-                    ),
+                    ],
                     const StitchDivider(verticalPadding: 14),
                     TextButton.icon(
                       onPressed: widget.onSignOut,

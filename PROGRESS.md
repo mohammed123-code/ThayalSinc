@@ -76,12 +76,41 @@ Tagline: *Measure once, stitch always.*
 
 ---
 
-## Phase 2 — Customers & Measurements (NOT STARTED — awaiting approval)
-- Tables: `customers`, `customer_link_requests`, `measurement_templates`, `measurement_template_fields`, `measurements` (`UNIQUE (customer_id, template_id, version_number)` + `template_snapshot`).
-- Enforce dual-confirmation customer linking & minimal tailor-name-only preview.
-- Enforce thorough deletion of linked records/measurements/notes/link requests without erasing other family members sharing the phone number.
-- Add Jest e2e isolation tests (cross-tailor denial, unlinked/single-confirmed denial, family preservation on deletion).
-- Build Phase 2 Flutter screens.
+## Phase 2A — Customers, Templates & Versioned Measurements (COMPLETED)
+
+### Completed Items
+- **UI & Design Refinements (applied across Phase 1 & 2A):**
+  - Tagline (`Measure once, stitch always.` / `ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.`) now appears **only once per screen** (`showTagline: false` on sidebar wordmark, removed from short banners).
+  - Role-based navigation & route guarding (`Customer`: Home, Orders, Profile; `Home Tailor` / `Org Owner` / dual-role: Home, Customers, Orders, Machines, Profile), custom `SewingMachineIcon`, `58px` `SewingMachineBanner`, Tamil role badges & tagline, and `"Coming soon"` copy.
+  - `SectionCard` uses `Material(color: AppColors.surface, shape: ...)` so `ListTile`/`SwitchListTile` ink splashes & backgrounds always render cleanly.
+- **Database (`20261227083514_phase2a_customers_measurements`):**
+  - Added `customers`, `measurement_templates`, `measurement_template_fields`, and `measurements` (`UNIQUE (customer_id, template_id, version_number)` + `template_snapshot`).
+  - Applied to both `thaiyalsync` and `thaiyalsync_test`.
+- **Backend (`backend/`):**
+  - `CustomersModule`: create, list, search by name or exact phone (via HMAC blind index), edit, archive, and family profiles sharing one phone number (`family_group_id`). Strictly scoped to `ownerTailorId === currentUser.id`; phone numbers and notes encrypted with AES-256-GCM; access/changes audit-logged.
+  - `TemplatesModule`: auto-seeds Shirt (`சட்டை`), Pant (`பேண்ட்`), Blouse (`ரவிக்கை`), and Churidar (`சுடிதார்`) system templates; supports custom templates & fields; soft-deactivates removed fields (`isActive: false`) so old measurements never break.
+  - `MeasurementsModule`: immutable dated versions (`v1`, `v2`, ...), `in` ↔ `cm` conversion, `templateSnapshot`, encrypted `valuesEncrypted` & `notesEncrypted`, 6-month default re-check reminders (`recheckDueAt`, `/measurements/recheck-due`), and audit logging.
+  - `AdminService.resolveDeletionRequest`: completing a deletion request erases/anonymises that person's linked customer records, measurements, and notes (plus explicitly admin-verified `unlinkedCustomerIds` when `unlinkedOwnershipVerified: true`) **without erasing other family members sharing the phone number**.
+- **Flutter App (`app/`):**
+  - `CustomersScreen`, `CustomerFormScreen`, `CustomerDetailScreen`, `MeasurementEntryScreen`, `MeasurementHistoryScreen`, `TemplatesScreen` (English & Tamil, reusing `SectionCard`, `StatusBadge`, `StitchDivider`, `LoadingStateView`, `EmptyStateView`, `ErrorStateView`).
+
+### Phase 2A Verification Results
+- `npx prisma migrate dev --name phase2a_customers_measurements` (`thaiyalsync`): **Passed**.
+- `npx prisma migrate deploy` (`thaiyalsync_test`): **Passed**.
+- `npm run build` (NestJS): **Passed** (0 errors).
+- `npm test` (Jest unit): **Passed** — `6 passed, 6 total` suites, `23 passed, 23 total` tests.
+- `npm run test:e2e` (against `thaiyalsync_test`, 0 skipped): **Passed** — `2 passed, 2 total` suites (`phase1.e2e-spec.ts`, `phase2a.e2e-spec.ts`), `6 passed, 6 total` tests.
+- `flutter analyze --no-fatal-infos`: **Passed** (`0` errors; `22` Flutter 3.50 `deprecated_member_use` info notices for `package:flutter/material.dart`).
+- `flutter test`: **Passed** — `All tests passed!` (`12/12` tests in `test/phase1_test.dart`).
+
+---
+
+## Phase 2B — Customer Linking (NOT STARTED — awaiting approval)
+- `customer_link_requests` table and endpoints.
+- Dual-confirmation linking (active only when BOTH logged-in customer and owning tailor confirm).
+- Minimal tailor-name-only preview before confirmation (no customer names or details).
+- Multi-tailor, family member, and recycled phone number tests.
+- Customer Portal "My Measurements" screen.
 
 ## Phases 3–7 — Planned
 - Phase 3: Orders, photos (R2), status, payments, offline drafts

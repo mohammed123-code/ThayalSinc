@@ -8,8 +8,11 @@ import { AuthModule } from './auth/auth.module';
 import { CryptoModule } from './common/crypto/crypto.module';
 import { SentryExceptionFilter } from './common/filters/sentry-exception.filter';
 import { validateEnv } from './config/env.validation';
+import { CustomersModule } from './customers/customers.module';
 import { HealthModule } from './health/health.module';
+import { MeasurementsModule } from './measurements/measurements.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { TemplatesModule } from './templates/templates.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -32,6 +35,9 @@ import { UsersModule } from './users/users.module';
     AuthModule.register(),
     UsersModule,
     AdminModule,
+    CustomersModule,
+    TemplatesModule,
+    MeasurementsModule,
   ],
   providers: [
     {

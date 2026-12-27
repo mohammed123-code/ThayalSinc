@@ -24,18 +24,18 @@ class RoleSelectionScreen extends StatefulWidget {
 }
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
-  final Set<AppRole> _selected = {};
+  AppRole? _selected;
   bool _saving = false;
   String? _error;
 
   bool get _isTa => widget.language == 'ta';
 
   Future<void> _submit() async {
-    if (_selected.isEmpty) {
+    if (_selected == null) {
       setState(() {
         _error = _isTa
-            ? 'குறைந்தது ஒரு பொறுப்பைத் தேர்ந்தெடுக்கவும்.'
-            : 'Please select at least one role.';
+            ? 'தொடர ஒரு பொறுப்பைத் தேர்ந்தெடுக்கவும்.'
+            : 'Please select a role to continue.';
       });
       return;
     }
@@ -48,7 +48,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     try {
       final res = await widget.api.post(
         '/users/me/roles',
-        body: {'roles': _selected.map((r) => r.apiValue).toList()},
+        body: {
+          'roles': [_selected!.apiValue],
+        },
       ) as Map<String, dynamic>;
       widget.onRolesSaved(UserModel.fromJson(res));
     } catch (e) {
@@ -65,7 +67,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     required String description,
     String? badge,
   }) {
-    final isSelected = _selected.contains(role);
+    final isSelected = _selected == role;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
@@ -73,15 +75,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            setState(() {
-              if (isSelected) {
-                _selected.remove(role);
-              } else {
-                _selected.add(role);
-              }
-            });
-          },
+          onTap: () => setState(() => _selected = role),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -142,18 +136,12 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     ],
                   ),
                 ),
-                Checkbox(
-                  value: isSelected,
-                  activeColor: AppColors.maroon,
-                  onChanged: (v) {
-                    setState(() {
-                      if (v == true) {
-                        _selected.add(role);
-                      } else {
-                        _selected.remove(role);
-                      }
-                    });
-                  },
+                const SizedBox(width: 8),
+                Icon(
+                  isSelected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: isSelected ? AppColors.maroon : AppColors.textSecondary,
                 ),
               ],
             ),
@@ -178,12 +166,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SewingMachineBanner(
-                    height: 58,
-                    caption: _isTa
-                        ? 'ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'
-                        : 'Measure once, stitch always.',
-                  ),
+                  const SewingMachineBanner(height: 58),
                   const SizedBox(height: 10),
                   const MeasuringTapeRule(height: 8),
                   const SizedBox(height: 14),
@@ -199,8 +182,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   const SizedBox(height: 6),
                   Text(
                     _isTa
-                        ? 'ஒன்றுக்கும் மேற்பட்ட பொறுப்புகளைத் தேர்ந்தெடுக்கலாம். நிறுவனத் தையல்காரர் அழைப்பின் மூலம் மட்டுமே சேர்க்கப்படுவர்.'
-                        : 'You can select more than one role. Organisation Tailors join by invitation only.',
+                        ? 'உங்கள் பொறுப்பைத் தேர்ந்தெடுக்கவும். நிறுவனத் தையல்காரர் அழைப்பின் மூலம் மட்டுமே சேர்க்கப்படுவர்.'
+                        : 'Choose one role to get started. Organisation Tailors join by invitation only.',
                     style: const TextStyle(
                       color: AppColors.textSecondary,
                       height: 1.4,

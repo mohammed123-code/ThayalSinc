@@ -1,4 +1,12 @@
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import { DeletionRequestStatus } from '@prisma/client';
 
 export enum RoleDecision {
@@ -27,4 +35,14 @@ export class ResolveDeletionRequestDto {
   @IsOptional()
   @IsBoolean()
   unlinkedOwnershipVerified?: boolean;
+
+  /**
+   * Optional list of specific unlinked customer record IDs whose ownership
+   * the admin has verified. Other family members on the same phone number
+   * are NEVER touched.
+   */
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  unlinkedCustomerIds?: string[];
 }

@@ -186,6 +186,52 @@ export class AdminService {
             revokedAt: new Date(),
           },
         });
+
+        // Phase 2A deletion: erase/anonymise ONLY this user's linked customer
+        // records (+ any explicitly admin-verified unlinked record IDs),
+        // their measurements and notes — NEVER other family members sharing the phone.
+        const targetIds = new Set<string>();
+        const linkedCustomers = await tx.customer.findMany({
+          where: { linkedUserId: existing.userId },
+          select: { id: true },
+        });
+        for (const c of linkedCustomers) {
+          targetIds.add(c.id);
+        }
+
+        if (
+          existing.includesUnlinkedRecords &&
+          dto.unlinkedOwnershipVerified === true &&
+          dto.unlinkedCustomerIds &&
+          dto.unlinkedCustomerIds.length > 0
+        ) {
+          for (const id of dto.unlinkedCustomerIds) {
+            targetIds.add(id);
+          }
+        }
+
+        if (targetIds.size > 0) {
+          const ids = Array.from(targetIds);
+          await tx.measurement.deleteMany({
+            where: { customerId: { in: ids } },
+          });
+
+          for (const custId of ids) {
+            await tx.customer.updateMany({
+              where: { id: custId },
+              data: {
+                linkedUserId: null,
+                name: 'Deleted Customer',
+                relationship: null,
+                phoneEncrypted: 'DELETED',
+                phoneHash: `deleted:customer:${custId}:${randomBytes(8).toString('hex')}`,
+                phoneLast4: '0000',
+                notesEncrypted: null,
+                isArchived: true,
+              },
+            });
+          }
+        }
       }
 
       await tx.auditLog.create({

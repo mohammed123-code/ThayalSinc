@@ -139,11 +139,11 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        side: const BorderSide(color: AppColors.border),
       ),
       child: Padding(
         padding: padding,
@@ -249,11 +249,13 @@ class BrandWordmark extends StatelessWidget {
     required this.isTamil,
     this.titleSize = 26,
     this.showIcon = true,
+    this.showTagline = true,
   });
 
   final bool isTamil;
   final double titleSize;
   final bool showIcon;
+  final bool showTagline;
 
   @override
   Widget build(BuildContext context) {
@@ -293,16 +295,18 @@ class BrandWordmark extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          isTamil
-              ? 'ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'
-              : 'Measure once, stitch always.',
-          style: const TextStyle(
-            fontSize: 13,
-            color: AppColors.textSecondary,
+        if (showTagline) ...[
+          const SizedBox(height: 6),
+          Text(
+            isTamil
+                ? 'ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'
+                : 'Measure once, stitch always.',
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

@@ -294,13 +294,20 @@ enum PaymentMethod {
   OTHER
 }
 
+enum PhotoKind {
+  CLOTH
+  DESIGN
+}
+
 model Order {
   id                  String      @id @default(uuid()) @db.Uuid
   orderNumber         String      @unique @map("order_number") @db.VarChar(32)
+  qrToken             String      @unique @default(dbgenerated("gen_random_uuid()::text")) @map("qr_token") @db.VarChar(64)
+  clientDraftId       String?     @map("client_draft_id") @db.VarChar(64)
   ownerTailorId       String      @map("owner_tailor_id") @db.Uuid
   customerId          String      @map("customer_id") @db.Uuid
-  measurementId       String?     @map("measurement_id") @db.Uuid
-  measurementSnapshot Json?       @map("measurement_snapshot")
+  measurementId                String?     @map("measurement_id") @db.Uuid
+  measurementSnapshotEncrypted String?     @map("measurement_snapshot_encrypted")
   garmentType         String      @map("garment_type") @db.VarChar(80)
   quantity            Int         @default(1)
   notesEncrypted      String?     @map("notes_encrypted")
@@ -317,7 +324,10 @@ model Order {
   measurement   Measurement?         @relation(fields: [measurementId], references: [id], onDelete: SetNull)
   statusHistory OrderStatusHistory[]
   payments      Payment[]
+  photos        OrderPhoto[]
+  notifications NotificationLog[]
 
+  @@unique([ownerTailorId, clientDraftId])
   @@index([ownerTailorId, status])
   @@index([ownerTailorId, dueDate])
   @@index([customerId])
@@ -359,5 +369,38 @@ model Payment {
   @@index([orderId, paidAt])
   @@index([ownerTailorId])
   @@map("payments")
+}
+
+model OrderPhoto {
+  id            String    @id @default(uuid()) @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  ownerTailorId String    @map("owner_tailor_id") @db.Uuid
+  kind          PhotoKind
+  storageKey    String    @map("storage_key") @db.VarChar(255)
+  mimeType      String    @map("mime_type") @db.VarChar(64)
+  sizeBytes     Int       @map("size_bytes")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, kind])
+  @@index([ownerTailorId])
+  @@map("order_photos")
+}
+
+model NotificationLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  orderId       String   @map("order_id") @db.Uuid
+  ownerTailorId String   @map("owner_tailor_id") @db.Uuid
+  channel       String   @db.VarChar(32)
+  recipientLast4 String  @map("recipient_last4") @db.VarChar(4)
+  message       String   @db.VarChar(500)
+  status        String   @db.VarChar(32)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("notification_logs")
 }
 

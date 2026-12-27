@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/tailor_widgets.dart';
 import 'order_detail_screen.dart';
+import 'order_draft_storage.dart';
 import 'order_form_screen.dart';
 import 'order_models.dart';
 
@@ -23,11 +24,13 @@ class OrdersScreen extends StatefulWidget {
 
 class _OrdersScreenState extends State<OrdersScreen> {
   final _searchController = TextEditingController();
+  final _draftStorage = OrderDraftStorage();
   OrderStatus? _statusFilter;
   String? _dueFilter;
   bool _loading = true;
   String? _error;
   List<OrderModel> _orders = [];
+  List<OfflineOrderDraft> _drafts = [];
 
   bool get _isTa => widget.language == 'ta';
 
@@ -43,6 +46,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _error = null;
     });
     try {
+      final drafts = await _draftStorage.listDrafts();
       final params = <String, String>{};
       if (_statusFilter != null) params['status'] = _statusFilter!.apiValue;
       if (_dueFilter != null) params['dueFilter'] = _dueFilter!;
@@ -55,6 +59,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
       final raw = await widget.api.get('/orders$queryStr') as List<dynamic>;
       setState(() {
+        _drafts = drafts;
         _orders = raw
             .map((e) => OrderModel.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -63,6 +68,74 @@ class _OrdersScreenState extends State<OrdersScreen> {
       setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _syncDraft(OfflineOrderDraft draft) async {
+    try {
+      await widget.api.post('/orders', body: draft.toApiPayload());
+      await _draftStorage.removeDraft(draft.clientDraftId);
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
+  }
+
+  Future<void> _openQrLookup() async {
+    final tokenCtrl = TextEditingController();
+    final token = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isTa ? 'QR குறியீடு தேடு' : 'Lookup Order by QR ID'),
+        content: TextField(
+          controller: tokenCtrl,
+          decoration: InputDecoration(
+            labelText: _isTa ? 'QR ID' : 'QR Token ID',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_isTa ? 'ரத்துசெய்' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, tokenCtrl.text.trim()),
+            child: Text(_isTa ? 'திற' : 'Open'),
+          ),
+        ],
+      ),
+    );
+    tokenCtrl.dispose();
+
+    if (token != null && token.isNotEmpty) {
+      try {
+        final raw = await widget.api.get('/orders/qr/${Uri.encodeComponent(token)}')
+            as Map<String, dynamic>;
+        final order = OrderModel.fromJson(raw);
+        if (mounted) {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => OrderDetailScreen(
+                api: widget.api,
+                orderId: order.id,
+                language: widget.language,
+              ),
+            ),
+          );
+          _load();
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString())),
+          );
+        }
+      }
     }
   }
 
@@ -97,17 +170,56 @@ class _OrdersScreenState extends State<OrdersScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      width: 180,
-                      child: FilledButton.icon(
-                        onPressed: _openCreate,
-                        icon: const Icon(Icons.add_outlined),
-                        label: Text(_isTa ? 'புதிய ஆர்டர்' : 'New Order'),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      SizedBox(
+                        width: 180,
+                        child: FilledButton.icon(
+                          onPressed: _openCreate,
+                          icon: const Icon(Icons.add_outlined),
+                          label: Text(_isTa ? 'புதிய ஆர்டர்' : 'New Order'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 160,
+                        child: OutlinedButton.icon(
+                          onPressed: _openQrLookup,
+                          icon: const Icon(Icons.qr_code_scanner_outlined),
+                          label: Text(_isTa ? 'QR தேடு' : 'QR Lookup'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_drafts.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    SectionCard(
+                      padding: const EdgeInsets.all(12),
+                      title: _isTa ? 'ஆஃப்லைன் வரைவுகள்' : 'Offline Drafts',
+                      child: Column(
+                        children: _drafts
+                            .map(
+                              (d) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  '${d.customerName} — ${d.garmentType}',
+                                ),
+                                subtitle: Text(formatRupees(d.pricePaise)),
+                                trailing: SizedBox(
+                                  width: 100,
+                                  child: FilledButton(
+                                    onPressed: () => _syncDraft(d),
+                                    child: Text(_isTa ? 'அனுப்பு' : 'Retry'),
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
                       ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 12),
                   TextField(
                     controller: _searchController,

@@ -42,6 +42,10 @@ describe('AdminService & RolesGuard', () => {
       order: {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
+      orderPhoto: {
+        findMany: jest.fn().mockResolvedValue([]),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       auditLog: {
         create: jest.fn().mockImplementation(async ({ data }) => {
           auditLogs.push(data);
@@ -55,8 +59,15 @@ describe('AdminService & RolesGuard', () => {
       log: jest.fn().mockImplementation(async (entry) => auditLogs.push(entry)),
       list: jest.fn(),
     };
+    const photoStorage: any = {
+      delete: jest.fn().mockResolvedValue(undefined),
+    };
 
-    return { service: new AdminService(prisma, audit), prisma, auditLogs };
+    return {
+      service: new AdminService(prisma, audit, photoStorage),
+      prisma,
+      auditLogs,
+    };
   };
 
   it('denies non-admin and pending SERVICE_PROVIDER in RolesGuard', () => {

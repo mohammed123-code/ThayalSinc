@@ -4,29 +4,28 @@ Tagline: *Measure once, stitch always.*
 
 ## What's Done
 - **Phase 1 (Design System, Login & Roles):** NestJS + Prisma + PostgreSQL, Firebase Auth + dev-only mock OTP (refuses production startup if enabled), OTP rate limits, multi-role `user_roles`, Admin CLI bootstrap, Admin Console, light-theme Flutter app (deep maroon `#6D1A2B`), English & Tamil, role-based nav & route guards.
-- **Phase 2A (Customers, Templates & Measurements):** Encrypted customer & family profiles (`family_group_id`), blind-index phone search, system templates (Shirt, Pant, Blouse, Churidar) + custom templates (soft-deactivate fields), immutable dated measurement versions (`in` / `cm`, `templateSnapshot`, 6-month re-check reminders), cross-tailor isolation, and safe deletion preserving family members.
-- **Phase 3A (Orders & Payment Records):** `orders`, `order_status_history`, and `payments` tables (money stored as whole paise), immutable `measurementSnapshot` on orders, status workflow (`received`, `cutting`, `stitching`, `ready`, `delivered`, `cancelled`), advance/partial/balance/refund tracking, real Tailor Home summary (`dueTodayCount`, `lateCount`, `pendingBalancePaise`, `New order`), Orders list + detail screens, Customer Detail `New order` button, cross-tailor isolation, and PII scrubbing on deletion.
+- **Phase 2A (Customers, Templates & Measurements):** Encrypted customer & family profiles, blind-index phone search, system + custom templates, immutable dated measurement versions (`in` / `cm`, `templateSnapshot`, 6-month re-check reminders), cross-tailor isolation, and safe deletion preserving family members.
+- **Phase 3A & 3B (Orders, Payments, Photos, QR, Mock SMS, Offline Drafts):**
+  - `orders`, `order_status_history`, `payments` (whole paise), `order_photos`, `notification_logs`.
+  - Encrypted `notesEncrypted` AND `measurementSnapshotEncrypted` (fixed in `20261227100000_encrypt_order_measurement_snapshot`).
+  - `Asia/Kolkata` (IST) day boundaries, invalid refunds blocked, private photo storage (`PhotoStorageService` + `LocalDiskPhotoStorage`), opaque `qrToken`, mock `"Ready for pickup"` SMS, offline drafts (`OrderDraftStorage` + `clientDraftId`).
 
-## Verification (Latest)
-- **Migrations (`20261227091527_phase3a_orders_payments`):** Applied to both `thaiyalsync` and `thaiyalsync_test`.
-- **Backend Unit (`npm test`):** `7 passed, 7 total` suites, `25 passed, 25 total` tests.
-- **Backend E2E (`npm run test:e2e`):** `3 passed, 3 total` suites (`phase1`, `phase2a`, `phase3a`), `9 passed, 9 total` tests (including 6-step Test Kumar balance/overpayment/full payment/snapshot/due-today/cancel flow).
-- **Flutter (`flutter analyze --no-fatal-infos` & `flutter test`):** `0` errors; `14/14` tests passed.
+## Audit Findings & Verification (Latest)
+- **Flutter Tests (`flutter test`):** `17/17` passed (including Phase 3B `OrderDraftStorage`, `OrderFormScreen`, `OrderDetailScreen` tests).
+- **Flutter Analyze (`flutter analyze --no-fatal-infos`):** `0` errors (`27` info notices).
+- **DB Migrations (`20261227100000_encrypt_order_measurement_snapshot`):** Applied to `thaiyalsync` and `thaiyalsync_test`.
+- **Backend `prisma generate` / `npm test`:** Blocked on Windows `EPERM` (`query_engine-windows.dll.node` locked by running `npm run start:dev` process); stop `npm run start:dev` and re-run `npx prisma generate && npm test && npm run test:e2e`.
+- **GitHub Actions:** `Backend CI` passes (unit tests only, no E2E job); `Flutter App CI` fails at `flutter analyze` due to Flutter `3.50.4` `deprecated_member_use` info notices on `package:flutter/material.dart`.
+- **Android Emulator:** `Medium_Phone_API_37.0` exists, but `app/android/` and `app/web/` runner directories have not been generated yet (`flutter build apk --debug` fails with missing `app/android/app/build.gradle`).
 
-## What's Pending
-- **Phase 2B:** Dual-confirmation customer linking & Customer Portal ("My Measurements").
-- **Phase 3B:** Cloth/design photos (Cloudflare R2 expiring links), QR bundle tags, ready-for-pickup notifications, offline drafts.
-- **Phase 4–7:** Sharing work, Organisations (`ORG_TAILOR`), Machines & Service Providers, iOS/Next.js/voice/AI.
-
-## Known Bugs / Notes
-- On Windows, running `npx prisma generate` while `npm run start:dev` is active triggers `EPERM` on `query_engine-windows.dll.node`; stop the dev server before regenerating Prisma Client.
-- Flutter `3.50.4` prints `deprecated_member_use` info notices for `package:flutter/material.dart` (non-fatal).
+## What's Pending (Awaiting Approval)
+- Generate `app/android/` & `app/web/` (`flutter create --platforms=android,web .`) and test on `Medium_Phone_API_37.0`.
+- Fix `Flutter App CI` (`--no-fatal-infos` or `material_ui` migration) & add `test:e2e` to `Backend CI`.
+- Wire `firebase_core` + `firebase_auth` in Flutter for real OTP (currently mock-only in UI).
+- Camera QR scanning & QR printing.
+- **Phase 2B** (Customer linking), **Phase 4–7** (Sharing, Organisations, Machines & Services, R2, iOS, Next.js).
 
 ## How to Run
 1. **Database:** `docker start thaiyalsync-db`
-2. **Backend (`backend/`):** Configure `backend/.env` (see `.env.example`; never commit secrets) and run `npm run start:dev` (API on `http://localhost:3000/api/v1`).
-3. **Flutter Web (`app/`):** `flutter run -d chrome --web-port=8080 --dart-define=ENABLE_MOCK_OTP_UI=true` (opens `http://localhost:8080`).
-4. **Android Emulator (`app/`):** `flutter run -d android --dart-define=ENABLE_MOCK_OTP_UI=true` (auto-uses `http://10.0.2.2:3000/api/v1`).
-
-## Next Step
-- **Phase 2B** (Customer linking) or **Phase 3B** (Photos, QR tags & offline drafts) — awaiting your approval.
+2. **Backend (`backend/`):** Stop any running `start:dev`, run `npx prisma generate`, then `npm run start:dev`.
+3. **Flutter Web (`app/`):** `flutter run -d chrome --web-port=8080 --dart-define=ENABLE_MOCK_OTP_UI=true`.

@@ -1,4 +1,7 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_views.dart';
@@ -22,6 +25,7 @@ class OrderDetailScreen extends StatefulWidget {
 }
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  final _picker = ImagePicker();
   bool _loading = true;
   String? _error;
   OrderDetailModel? _detail;
@@ -224,6 +228,76 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     notesCtrl.dispose();
   }
 
+  Future<void> _uploadPhoto(String kind) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final lower = picked.name.toLowerCase();
+      final mime = lower.endsWith('.png')
+          ? 'image/png'
+          : lower.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+
+      await widget.api.postMultipart(
+        '/orders/${widget.orderId}/photos',
+        fields: {'kind': kind},
+        fileBytes: bytes,
+        filename: picked.name,
+        mimeType: mime,
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
+  }
+
+  Future<void> _deletePhoto(String photoId) async {
+    try {
+      await widget.api.delete('/orders/${widget.orderId}/photos/$photoId');
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendReadyNotice() async {
+    try {
+      await widget.api.post('/orders/${widget.orderId}/notify-ready');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _isTa
+                  ? 'தயார் அறிவிப்பு (Mock SMS) பதிவு செய்யப்பட்டது.'
+                  : 'Ready-for-pickup notice (Mock SMS) recorded.',
+            ),
+          ),
+        );
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final order = _detail?.order;
@@ -299,7 +373,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                           onPressed: _updateStatus,
                                           icon: const Icon(Icons.sync_outlined),
                                           label: Text(
-                                            _isTa ? 'நிலை மாற்று' : 'Update Status',
+                                            _isTa
+                                                ? 'நிலை மாற்று'
+                                                : 'Update Status',
                                           ),
                                         ),
                                       ),
@@ -317,7 +393,112 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                           ),
                                         ),
                                       ),
+                                      if (order.status == OrderStatus.ready)
+                                        SizedBox(
+                                          width: 220,
+                                          child: OutlinedButton.icon(
+                                            onPressed: _sendReadyNotice,
+                                            icon: const Icon(
+                                              Icons.sms_outlined,
+                                            ),
+                                            label: Text(
+                                              _isTa
+                                                  ? 'தயார் அறிவிப்பு அனுப்பு'
+                                                  : 'Ready-for-Pickup SMS',
+                                            ),
+                                          ),
+                                        ),
                                     ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            SectionCard(
+                              title: _isTa ? 'துணி மற்றும் வடிவமைப்பு புகைப்படங்கள்' : 'Cloth & Design Photos',
+                              trailing: Wrap(
+                                spacing: 8,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () => _uploadPhoto('CLOTH'),
+                                    icon: const Icon(Icons.add_a_photo_outlined),
+                                    label: Text(_isTa ? 'துணி' : 'Cloth'),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () => _uploadPhoto('DESIGN'),
+                                    icon: const Icon(Icons.design_services_outlined),
+                                    label: Text(_isTa ? 'வடிவம்' : 'Design'),
+                                  ),
+                                ],
+                              ),
+                              child: _detail!.photos.isEmpty
+                                  ? Text(
+                                      _isTa
+                                          ? 'இன்னும் புகைப்படங்கள் இல்லை.'
+                                          : 'No photos uploaded yet.',
+                                      style: const TextStyle(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    )
+                                  : Wrap(
+                                      spacing: 12,
+                                      runSpacing: 12,
+                                      children: _detail!.photos.map((photo) {
+                                        return _PrivatePhotoTile(
+                                          api: widget.api,
+                                          orderId: order.id,
+                                          photo: photo,
+                                          isTa: _isTa,
+                                          onDelete: () =>
+                                              _deletePhoto(photo.id),
+                                        );
+                                      }).toList(),
+                                    ),
+                            ),
+                            const SizedBox(height: 16),
+                            SectionCard(
+                              title: _isTa ? 'ஆர்டர் QR டேக்' : 'Cloth Bundle QR Tag',
+                              subtitle: _isTa
+                                  ? 'பாதுகாப்பான சீரற்ற ID மட்டும் (தனிப்பட்ட தகவல் இல்லை)'
+                                  : 'Contains only a random opaque ID (no personal data)',
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border:
+                                          Border.all(color: AppColors.border),
+                                    ),
+                                    child: QrImageView(
+                                      data: order.qrToken,
+                                      version: QrVersions.auto,
+                                      size: 110,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          order.orderNumber,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        SelectableText(
+                                          order.qrToken,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
@@ -373,6 +554,29 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 ],
                               ),
                             ),
+                            if (_detail!.notifications.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              SectionCard(
+                                title: _isTa ? 'அறிவிப்புகள்' : 'Pickup Notices',
+                                child: Column(
+                                  children: _detail!.notifications
+                                      .map(
+                                        (n) => ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: const Icon(
+                                            Icons.sms_outlined,
+                                            color: AppColors.maroon,
+                                          ),
+                                          title: Text(n.message),
+                                          subtitle: Text(
+                                            '${n.channel} • ******${n.recipientLast4} • ${n.status}',
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                              ),
+                            ],
                             if (order.measurementSnapshot != null) ...[
                               const SizedBox(height: 16),
                               SectionCard(
@@ -423,6 +627,131 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                   ),
                 ),
+    );
+  }
+}
+
+class _PrivatePhotoTile extends StatefulWidget {
+  const _PrivatePhotoTile({
+    required this.api,
+    required this.orderId,
+    required this.photo,
+    required this.isTa,
+    required this.onDelete,
+  });
+
+  final ApiClient api;
+  final String orderId;
+  final OrderPhotoModel photo;
+  final bool isTa;
+  final VoidCallback onDelete;
+
+  @override
+  State<_PrivatePhotoTile> createState() => _PrivatePhotoTileState();
+}
+
+class _PrivatePhotoTileState extends State<_PrivatePhotoTile> {
+  late Future<Uint8List> _bytesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytesFuture = widget.api.getBytes(
+      '/orders/${widget.orderId}/photos/${widget.photo.id}/file',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 140,
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 110,
+            child: FutureBuilder<Uint8List>(
+              future: _bytesFuture,
+              builder: (context, snapshot) {
+                if (snapshot.hasData) {
+                  return InkWell(
+                    onTap: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (ctx) => Dialog(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppBar(
+                                title: Text(widget.photo.kind),
+                                automaticallyImplyLeading: false,
+                                actions: [
+                                  IconButton(
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () => Navigator.pop(ctx),
+                                  ),
+                                ],
+                              ),
+                              Flexible(
+                                child: InteractiveViewer(
+                                  child: Image.memory(
+                                    snapshot.data!,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                    child: Image.memory(snapshot.data!, fit: BoxFit.cover),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Icon(Icons.broken_image_outlined,
+                        color: AppColors.error),
+                  );
+                }
+                return const Center(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.maroon,
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.photo.kind,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: widget.onDelete,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

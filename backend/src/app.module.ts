@@ -13,6 +13,8 @@ import { HealthModule } from './health/health.module';
 import { MeasurementsModule } from './measurements/measurements.module';
 import { OrdersModule } from './orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { SmsModule } from './common/sms/sms.module';
+import { StorageModule } from './common/storage/storage.module';
 import { TemplatesModule } from './templates/templates.module';
 import { UsersModule } from './users/users.module';
 
@@ -31,6 +33,8 @@ import { UsersModule } from './users/users.module';
     ]),
     PrismaModule,
     CryptoModule,
+    StorageModule,
+    SmsModule,
     AuditModule,
     HealthModule,
     AuthModule.register(),

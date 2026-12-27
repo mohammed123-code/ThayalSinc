@@ -1,6 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thaiyalsync_app/app.dart';
 import 'package:thaiyalsync_app/core/config/app_config.dart';
 import 'package:thaiyalsync_app/core/models/user_model.dart';
@@ -14,6 +19,9 @@ import 'package:thaiyalsync_app/features/auth/role_selection_screen.dart';
 import 'package:thaiyalsync_app/features/customers/customer_form_screen.dart';
 import 'package:thaiyalsync_app/features/customers/customers_screen.dart';
 import 'package:thaiyalsync_app/features/home/home_screen.dart';
+import 'package:thaiyalsync_app/features/orders/order_detail_screen.dart';
+import 'package:thaiyalsync_app/features/orders/order_draft_storage.dart';
+import 'package:thaiyalsync_app/features/orders/order_form_screen.dart';
 import 'package:thaiyalsync_app/features/orders/order_models.dart';
 import 'package:thaiyalsync_app/features/orders/orders_screen.dart';
 import 'package:thaiyalsync_app/features/profile/profile_screen.dart';
@@ -228,6 +236,126 @@ void main() {
       ),
     );
     expect(find.text('புதிய ஆர்டர்'), findsOneWidget);
+    expect(find.text('QR தேடு'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Phase 3B OrderDraftStorage saves, deduplicates, and removes offline drafts',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = OrderDraftStorage();
+
+    final draft = OfflineOrderDraft(
+      clientDraftId: 'draft-1',
+      customerId: 'cust-1',
+      customerName: 'Test Kumar',
+      garmentType: 'Shirt',
+      quantity: 1,
+      dueDateIso: '2026-12-28T12:00:00.000Z',
+      pricePaise: 80000,
+      advancePaise: 30000,
+      advanceMethod: 'CASH',
+      createdAtIso: '2026-12-27T10:00:00.000Z',
+    );
+
+    await storage.saveDraft(draft);
+    await storage.saveDraft(draft); // retry save with same ID must not duplicate
+    final list = await storage.listDrafts();
+    expect(list, hasLength(1));
+    expect(list.first.clientDraftId, 'draft-1');
+    expect(list.first.toApiPayload()['clientDraftId'], 'draft-1');
+
+    await storage.removeDraft('draft-1');
+    expect(await storage.listDrafts(), isEmpty);
+  });
+
+  testWidgets('Phase 3B OrderFormScreen renders Create Order & Save Offline Draft',
+      (tester) async {
+    final mockClient = MockClient((req) async {
+      return http.Response('[]', 200);
+    });
+    final api = ApiClient(client: mockClient);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: OrderFormScreen(
+          api: api,
+          language: 'en',
+          initialCustomerId: 'cust-1',
+          initialCustomerName: 'Test Kumar',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Order'), findsOneWidget);
+    expect(find.text('Save Offline Draft'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Phase 3B OrderDetailScreen renders Photos, QR Tag, and Ready-for-Pickup SMS',
+      (tester) async {
+    final mockClient = MockClient((req) async {
+      if (req.url.path.endsWith('/orders/order-1')) {
+        return http.Response(
+          jsonEncode({
+            'id': 'order-1',
+            'orderNumber': 'TS-20261227-ABCD',
+            'qrToken': 'qr-opaque-token-123',
+            'customerId': 'cust-1',
+            'customerName': 'Test Kumar',
+            'phoneLast4': '6666',
+            'garmentType': 'Shirt',
+            'quantity': 1,
+            'dueDate': '2026-12-28T12:00:00.000Z',
+            'pricePaise': 80000,
+            'paidPaise': 30000,
+            'balancePaise': 50000,
+            'status': 'READY',
+            'isLate': false,
+            'isDueToday': false,
+            'statusHistory': [],
+            'payments': [],
+            'photos': [],
+            'notifications': [
+              {
+                'id': 'notif-1',
+                'channel': 'SMS_MOCK',
+                'recipientLast4': '6666',
+                'message': 'ThaiyalSync: Ready for pickup.',
+                'status': 'MOCK_SENT',
+                'createdAt': '2026-12-27T10:00:00.000Z',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final api = ApiClient(client: mockClient);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: OrderDetailScreen(
+          api: api,
+          orderId: 'order-1',
+          language: 'en',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cloth & Design Photos'), findsOneWidget);
+    expect(find.text('Cloth'), findsOneWidget);
+    expect(find.text('Design'), findsOneWidget);
+    expect(find.text('Cloth Bundle QR Tag'), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('qr-opaque-token-123'), findsOneWidget);
+    expect(find.text('Ready-for-Pickup SMS'), findsOneWidget);
+    expect(find.text('Pickup Notices'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

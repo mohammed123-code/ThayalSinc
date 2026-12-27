@@ -22,6 +22,7 @@ service-account*.json
 *.log
 coverage/
 dist/
+backend/uploads/
 .idea/
 .vscode/
 .DS_Store

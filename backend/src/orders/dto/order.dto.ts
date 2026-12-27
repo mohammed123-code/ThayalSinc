@@ -10,11 +10,16 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { OrderStatus, PaymentMethod, PaymentType } from '@prisma/client';
+import { OrderStatus, PaymentMethod, PaymentType, PhotoKind } from '@prisma/client';
 
 export class CreateOrderDto {
   @IsUUID()
   customerId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  clientDraftId?: string;
 
   @IsOptional()
   @IsUUID()
@@ -89,4 +94,9 @@ export class RecordPaymentDto {
   @IsOptional()
   @IsDateString()
   paidAt?: string;
+}
+
+export class UploadPhotoDto {
+  @IsEnum(PhotoKind)
+  kind!: PhotoKind;
 }

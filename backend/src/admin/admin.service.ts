@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { AuditService } from '../audit/audit.service';
+import { PhotoStorageService } from '../common/storage/photo-storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ResolveDeletionRequestDto,
@@ -23,6 +24,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly photoStorage: PhotoStorageService,
   ) {}
 
   async listRoleRequests(status: RoleStatus = RoleStatus.PENDING) {
@@ -214,13 +216,27 @@ export class AdminService {
         if (targetIds.size > 0) {
           const ids = Array.from(targetIds);
 
+          // Delete order photos from private storage & DB for this customer's orders.
+          const orderPhotos = await tx.orderPhoto.findMany({
+            where: { order: { customerId: { in: ids } } },
+            select: { id: true, storageKey: true },
+          });
+          for (const photo of orderPhotos) {
+            await this.photoStorage.delete(photo.storageKey);
+          }
+          if (orderPhotos.length > 0) {
+            await tx.orderPhoto.deleteMany({
+              where: { id: { in: orderPhotos.map((p) => p.id) } },
+            });
+          }
+
           // Scrub personal data from orders (notes & measurement snapshot) while
           // preserving non-PII financial ledger records (pricePaise, payments).
           await tx.order.updateMany({
             where: { customerId: { in: ids } },
             data: {
               measurementId: null,
-              measurementSnapshot: Prisma.JsonNull,
+              measurementSnapshotEncrypted: null,
               notesEncrypted: null,
             },
           });

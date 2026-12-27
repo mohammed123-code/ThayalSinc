@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/tailor_widgets.dart';
 import '../customers/customer_models.dart';
+import 'order_draft_storage.dart';
 import 'order_models.dart';
 
 class OrderFormScreen extends StatefulWidget {
@@ -39,6 +40,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   final _priceController = TextEditingController();
   final _advanceController = TextEditingController(text: '0');
   final _notesController = TextEditingController();
+  final _draftStorage = OrderDraftStorage();
+  late final String _clientDraftId;
   PaymentMethod _advanceMethod = PaymentMethod.cash;
   DateTime _dueDate = DateTime.now().add(const Duration(days: 3));
 
@@ -47,6 +50,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   @override
   void initState() {
     super.initState();
+    _clientDraftId = 'draft-${DateTime.now().microsecondsSinceEpoch}';
     _selectedCustomerId = widget.initialCustomerId;
     _init();
   }
@@ -119,33 +123,33 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
   }
 
-  Future<void> _save() async {
+    OfflineOrderDraft? _buildDraftIfValid() {
     if (_selectedCustomerId == null) {
       setState(() {
         _error = _isTa ? 'வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்.' : 'Select a customer.';
       });
-      return;
+      return null;
     }
     final garment = _garmentController.text.trim();
     if (garment.isEmpty) {
       setState(() {
         _error = _isTa ? 'ஆடை வகையை உள்ளிடவும்.' : 'Enter garment type.';
       });
-      return;
+      return null;
     }
     final qty = int.tryParse(_quantityController.text.trim()) ?? 0;
     if (qty <= 0) {
       setState(() {
         _error = _isTa ? 'சரியான எண்ணிக்கையை உள்ளிடவும்.' : 'Enter a valid quantity.';
       });
-      return;
+      return null;
     }
     final pricePaise = _parseRupeesToPaise(_priceController.text);
     if (pricePaise == null || pricePaise <= 0) {
       setState(() {
         _error = _isTa ? 'சரியான விலையை உள்ளிடவும்.' : 'Enter a valid price.';
       });
-      return;
+      return null;
     }
     final advancePaise = _parseRupeesToPaise(_advanceController.text);
     if (advancePaise == null || advancePaise > pricePaise) {
@@ -154,8 +158,58 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             ? 'முன்பணம் விலையை விட அதிகமாக இருக்கக்கூடாது.'
             : 'Advance cannot exceed total price.';
       });
-      return;
+      return null;
     }
+
+    final custName = widget.initialCustomerName ??
+        _customers
+            .where((c) => c.id == _selectedCustomerId)
+            .map((c) => c.name)
+            .firstOrNull ??
+        '';
+
+    return OfflineOrderDraft(
+      clientDraftId: _clientDraftId,
+      customerId: _selectedCustomerId!,
+      customerName: custName,
+      measurementId: _selectedMeasurementId,
+      garmentType: garment,
+      quantity: qty,
+      notes: _notesController.text.trim(),
+      dueDateIso: DateTime.utc(
+        _dueDate.year,
+        _dueDate.month,
+        _dueDate.day,
+        12,
+      ).toIso8601String(),
+      pricePaise: pricePaise,
+      advancePaise: advancePaise,
+      advanceMethod: _advanceMethod.apiValue,
+      createdAtIso: DateTime.now().toIso8601String(),
+    );
+  }
+
+  Future<void> _saveOfflineDraft() async {
+    final draft = _buildDraftIfValid();
+    if (draft == null) return;
+    await _draftStorage.saveDraft(draft);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isTa
+                ? 'ஆஃப்லைன் வரைவு சேமிக்கப்பட்டது.'
+                : 'Saved as offline draft.',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    }
+  }
+
+  Future<void> _save() async {
+    final draft = _buildDraftIfValid();
+    if (draft == null) return;
 
     setState(() {
       _saving = true;
@@ -163,29 +217,26 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     });
 
     try {
-      await widget.api.post(
-        '/orders',
-        body: {
-          'customerId': _selectedCustomerId,
-          if (_selectedMeasurementId != null)
-            'measurementId': _selectedMeasurementId,
-          'garmentType': garment,
-          'quantity': qty,
-          'notes': _notesController.text.trim(),
-          'dueDate': DateTime.utc(
-            _dueDate.year,
-            _dueDate.month,
-            _dueDate.day,
-            12,
-          ).toIso8601String(),
-          'pricePaise': pricePaise,
-          'advancePaise': advancePaise,
-          if (advancePaise > 0) 'advanceMethod': _advanceMethod.apiValue,
-        },
-      );
+      await widget.api.post('/orders', body: draft.toApiPayload());
+      await _draftStorage.removeDraft(draft.clientDraftId);
       if (mounted) Navigator.pop(context, true);
-    } catch (e) {
+    } on ApiException catch (e) {
       setState(() => _error = e.toString());
+    } catch (_) {
+      // Network/offline failure: persist draft locally so retry never duplicates.
+      await _draftStorage.saveDraft(draft);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _isTa
+                  ? 'இணைப்பு இல்லை. ஆஃப்லைன் வரைவாக சேமிக்கப்பட்டது.'
+                  : 'Offline — saved as draft for retry.',
+            ),
+          ),
+        );
+        Navigator.pop(context, true);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -386,6 +437,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                             _saving
                                 ? (_isTa ? 'சேமிக்கிறது...' : 'Saving...')
                                 : (_isTa ? 'ஆர்டர் உருவாக்கு' : 'Create Order'),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _saveOfflineDraft,
+                          icon: const Icon(Icons.save_outlined),
+                          label: Text(
+                            _isTa ? 'வரைவாக சேமி' : 'Save Offline Draft',
                           ),
                         ),
                       ],

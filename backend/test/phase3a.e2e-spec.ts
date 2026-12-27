@@ -210,10 +210,16 @@ describeE2E('Phase 3A E2E (orders, status history, payments, isolation & deletio
     expect(orderRes.body.status).toBe(OrderStatus.RECEIVED);
     expect(orderRes.body.measurementSnapshot.values.chest).toBe(40);
 
-    // Verify notes encrypted at rest
+    // Verify notes AND measurement snapshot are encrypted at rest
     const dbOrder = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
     expect(dbOrder.notesEncrypted?.startsWith('v1:')).toBe(true);
     expect(crypto.decrypt(dbOrder.notesEncrypted!)).toBe('Collar stiff');
+    expect(dbOrder.measurementSnapshotEncrypted?.startsWith('v1:')).toBe(true);
+    expect(dbOrder.measurementSnapshotEncrypted).not.toContain('chest');
+    const decryptedSnapshot = JSON.parse(
+      crypto.decrypt(dbOrder.measurementSnapshotEncrypted!),
+    );
+    expect(decryptedSnapshot.values.chest).toBe(40);
 
     // 3) Changing customer measurement (v2 chest = 42) does NOT alter old order snapshot
     await request(app.getHttpServer())
@@ -338,7 +344,7 @@ describeE2E('Phase 3A E2E (orders, status history, payments, isolation & deletio
       where: { id: orderRes.body.id },
     });
     expect(orderAfter.notesEncrypted).toBeNull();
-    expect(orderAfter.measurementSnapshot).toBeNull();
+    expect(orderAfter.measurementSnapshotEncrypted).toBeNull();
     expect(orderAfter.measurementId).toBeNull();
     expect(orderAfter.pricePaise).toBe(60000);
   });

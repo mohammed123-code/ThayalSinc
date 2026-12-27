@@ -7,15 +7,19 @@ import {
 import {
   AuditAction,
   Order,
+  OrderPhoto,
   OrderStatus,
   Payment,
   PaymentMethod,
   PaymentType,
+  PhotoKind,
   Prisma,
 } from '@prisma/client';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { CryptoService } from '../common/crypto/crypto.service';
+import { SmsSenderService } from '../common/sms/sms-sender.service';
+import { PhotoStorageService } from '../common/storage/photo-storage.service';
 import { CustomersService } from '../customers/customers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -31,6 +35,22 @@ export interface OrderSummaryMetrics {
   activeOrderCount: number;
 }
 
+export interface UploadedPhotoFile {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+  originalname: string;
+}
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_PHOTO_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -38,10 +58,14 @@ export class OrdersService {
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
     private readonly customersService: CustomersService,
+    private readonly photoStorage: PhotoStorageService,
+    private readonly smsSender: SmsSenderService,
   ) {}
 
   /** Computes net paid in whole paise (REFUND subtracts). */
-  computePaidPaise(payments: Pick<Payment, 'amountPaise' | 'paymentType'>[]): number {
+  computePaidPaise(
+    payments: Pick<Payment, 'amountPaise' | 'paymentType'>[],
+  ): number {
     let total = 0;
     for (const p of payments) {
       if (p.paymentType === PaymentType.REFUND) {
@@ -57,35 +81,47 @@ export class OrdersService {
     return Math.max(0, pricePaise - paidPaise);
   }
 
-  private startOfUtcDay(date: Date): Date {
-    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  /** Start of day in India Standard Time (Asia/Kolkata, UTC+05:30). */
+  startOfIstDay(date: Date): Date {
+    const ist = new Date(date.getTime() + IST_OFFSET_MS);
+    const utcMidnightForIstDate = Date.UTC(
+      ist.getUTCFullYear(),
+      ist.getUTCMonth(),
+      ist.getUTCDate(),
+    );
+    return new Date(utcMidnightForIstDate - IST_OFFSET_MS);
   }
 
-  private endOfUtcDay(date: Date): Date {
-    return new Date(
-      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 23, 59, 59, 999),
-    );
+  /** End of day in India Standard Time (Asia/Kolkata, UTC+05:30). */
+  endOfIstDay(date: Date): Date {
+    return new Date(this.startOfIstDay(date).getTime() + 24 * 60 * 60 * 1000 - 1);
   }
 
   private isOrderOpen(status: OrderStatus): boolean {
     return status !== OrderStatus.DELIVERED && status !== OrderStatus.CANCELLED;
   }
 
-  private isOrderLate(order: Pick<Order, 'dueDate' | 'status'>, now = new Date()): boolean {
+  isOrderLate(order: Pick<Order, 'dueDate' | 'status'>, now = new Date()): boolean {
     if (!this.isOrderOpen(order.status)) return false;
-    return order.dueDate < this.startOfUtcDay(now);
+    return order.dueDate < this.startOfIstDay(now);
   }
 
-  private isOrderDueToday(order: Pick<Order, 'dueDate' | 'status'>, now = new Date()): boolean {
+  isOrderDueToday(
+    order: Pick<Order, 'dueDate' | 'status'>,
+    now = new Date(),
+  ): boolean {
     if (!this.isOrderOpen(order.status)) return false;
-    return order.dueDate >= this.startOfUtcDay(now) && order.dueDate <= this.endOfUtcDay(now);
+    return (
+      order.dueDate >= this.startOfIstDay(now) &&
+      order.dueDate <= this.endOfIstDay(now)
+    );
   }
 
   private generateOrderNumber(): string {
-    const now = new Date();
-    const y = now.getUTCFullYear();
-    const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(now.getUTCDate()).padStart(2, '0');
+    const ist = new Date(Date.now() + IST_OFFSET_MS);
+    const y = ist.getUTCFullYear();
+    const m = String(ist.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(ist.getUTCDate()).padStart(2, '0');
     const rand = randomBytes(2).toString('hex').toUpperCase();
     return `TS-${y}${m}${d}-${rand}`;
   }
@@ -94,6 +130,7 @@ export class OrdersService {
     order: Order & {
       customer: { id: string; name: string; phoneLast4: string };
       payments: Payment[];
+      photos?: OrderPhoto[];
     },
     now = new Date(),
   ) {
@@ -103,15 +140,21 @@ export class OrdersService {
     return {
       id: order.id,
       orderNumber: order.orderNumber,
+      qrToken: order.qrToken,
+      clientDraftId: order.clientDraftId,
       ownerTailorId: order.ownerTailorId,
       customerId: order.customerId,
       customerName: order.customer.name,
       phoneLast4: order.customer.phoneLast4,
       measurementId: order.measurementId,
-      measurementSnapshot: order.measurementSnapshot,
+      measurementSnapshot: order.measurementSnapshotEncrypted
+        ? JSON.parse(this.crypto.decrypt(order.measurementSnapshotEncrypted))
+        : null,
       garmentType: order.garmentType,
       quantity: order.quantity,
-      notes: order.notesEncrypted ? this.crypto.decrypt(order.notesEncrypted) : null,
+      notes: order.notesEncrypted
+        ? this.crypto.decrypt(order.notesEncrypted)
+        : null,
       dueDate: order.dueDate,
       pricePaise: order.pricePaise,
       paidPaise,
@@ -130,9 +173,13 @@ export class OrdersService {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: {
-        customer: { select: { id: true, name: true, phoneLast4: true } },
+        customer: {
+          select: { id: true, name: true, phoneLast4: true, phoneEncrypted: true },
+        },
         payments: { orderBy: { paidAt: 'desc' } },
         statusHistory: { orderBy: { createdAt: 'desc' } },
+        photos: { orderBy: { createdAt: 'desc' } },
+        notifications: { orderBy: { createdAt: 'desc' } },
       },
     });
     if (!order) {
@@ -145,6 +192,34 @@ export class OrdersService {
   }
 
   async create(tailorUserId: string, dto: CreateOrderDto) {
+    // Idempotent offline draft retry: if (ownerTailorId, clientDraftId) exists, return it.
+    if (dto.clientDraftId) {
+      const existingDraftOrder = await this.prisma.order.findUnique({
+        where: {
+          ownerTailorId_clientDraftId: {
+            ownerTailorId: tailorUserId,
+            clientDraftId: dto.clientDraftId.trim(),
+          },
+        },
+        include: {
+          customer: { select: { id: true, name: true, phoneLast4: true } },
+          payments: { orderBy: { paidAt: 'desc' } },
+          statusHistory: { orderBy: { createdAt: 'desc' } },
+          photos: { orderBy: { createdAt: 'desc' } },
+          notifications: { orderBy: { createdAt: 'desc' } },
+        },
+      });
+      if (existingDraftOrder) {
+        return {
+          ...this.toOrderResponse(existingDraftOrder),
+          statusHistory: existingDraftOrder.statusHistory,
+          payments: existingDraftOrder.payments,
+          photos: existingDraftOrder.photos,
+          notifications: existingDraftOrder.notifications,
+        };
+      }
+    }
+
     await this.customersService.assertOwnedCustomer(tailorUserId, dto.customerId);
 
     const advancePaise = dto.advancePaise ?? 0;
@@ -152,8 +227,7 @@ export class OrdersService {
       throw new BadRequestException('Advance cannot exceed order price.');
     }
 
-    let measurementSnapshot: Prisma.InputJsonValue | typeof Prisma.JsonNull =
-      Prisma.JsonNull;
+    let measurementSnapshotEncrypted: string | null = null;
     if (dto.measurementId) {
       const measurement = await this.prisma.measurement.findUnique({
         where: { id: dto.measurementId },
@@ -163,15 +237,17 @@ export class OrdersService {
           'Selected measurement version does not belong to this customer.',
         );
       }
-      measurementSnapshot = {
-        measurementId: measurement.id,
-        templateId: measurement.templateId,
-        versionNumber: measurement.versionNumber,
-        unitUsed: measurement.unitUsed,
-        values: JSON.parse(this.crypto.decrypt(measurement.valuesEncrypted)),
-        templateSnapshot: measurement.templateSnapshot,
-        takenAt: measurement.takenAt.toISOString(),
-      };
+      measurementSnapshotEncrypted = this.crypto.encrypt(
+        JSON.stringify({
+          measurementId: measurement.id,
+          templateId: measurement.templateId,
+          versionNumber: measurement.versionNumber,
+          unitUsed: measurement.unitUsed,
+          values: JSON.parse(this.crypto.decrypt(measurement.valuesEncrypted)),
+          templateSnapshot: measurement.templateSnapshot,
+          takenAt: measurement.takenAt.toISOString(),
+        }),
+      );
     }
 
     const notesTrimmed = dto.notes?.trim();
@@ -182,10 +258,12 @@ export class OrdersService {
       const order = await tx.order.create({
         data: {
           orderNumber: this.generateOrderNumber(),
+          qrToken: randomUUID(),
+          clientDraftId: dto.clientDraftId?.trim() || null,
           ownerTailorId: tailorUserId,
           customerId: dto.customerId,
           measurementId: dto.measurementId ?? null,
-          measurementSnapshot,
+          measurementSnapshotEncrypted,
           garmentType: dto.garmentType.trim(),
           quantity: dto.quantity ?? 1,
           notesEncrypted,
@@ -219,6 +297,8 @@ export class OrdersService {
           customer: { select: { id: true, name: true, phoneLast4: true } },
           payments: { orderBy: { paidAt: 'desc' } },
           statusHistory: { orderBy: { createdAt: 'desc' } },
+          photos: { orderBy: { createdAt: 'desc' } },
+          notifications: { orderBy: { createdAt: 'desc' } },
         },
       });
 
@@ -243,6 +323,8 @@ export class OrdersService {
       ...this.toOrderResponse(created),
       statusHistory: created.statusHistory,
       payments: created.payments,
+      photos: created.photos,
+      notifications: created.notifications,
     };
   }
 
@@ -326,7 +408,23 @@ export class OrdersService {
       ...this.toOrderResponse(order),
       statusHistory: order.statusHistory,
       payments: order.payments,
+      photos: order.photos,
+      notifications: order.notifications,
     };
+  }
+
+  async getByQrToken(tailorUserId: string, qrToken: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { qrToken: qrToken.trim() },
+      select: { id: true, ownerTailorId: true },
+    });
+    if (!order) {
+      throw new NotFoundException('Order QR tag not found.');
+    }
+    if (order.ownerTailorId !== tailorUserId) {
+      throw new ForbiddenException('You do not have access to this order.');
+    }
+    return this.getById(tailorUserId, order.id);
   }
 
   async updateStatus(
@@ -340,6 +438,8 @@ export class OrdersService {
         ...this.toOrderResponse(existing),
         statusHistory: existing.statusHistory,
         payments: existing.payments,
+        photos: existing.photos,
+        notifications: existing.notifications,
       };
     }
 
@@ -365,6 +465,8 @@ export class OrdersService {
           customer: { select: { id: true, name: true, phoneLast4: true } },
           payments: { orderBy: { paidAt: 'desc' } },
           statusHistory: { orderBy: { createdAt: 'desc' } },
+          photos: { orderBy: { createdAt: 'desc' } },
+          notifications: { orderBy: { createdAt: 'desc' } },
         },
       });
 
@@ -385,6 +487,8 @@ export class OrdersService {
       ...this.toOrderResponse(updated),
       statusHistory: updated.statusHistory,
       payments: updated.payments,
+      photos: updated.photos,
+      notifications: updated.notifications,
     };
   }
 
@@ -397,8 +501,12 @@ export class OrdersService {
     const currentPaid = this.computePaidPaise(existing.payments);
     const remaining = this.computeBalancePaise(existing.pricePaise, currentPaid);
 
+    if (dto.amountPaise <= 0) {
+      throw new BadRequestException('Payment amount must be positive.');
+    }
+
     if (dto.paymentType === PaymentType.REFUND) {
-      if (dto.amountPaise > currentPaid) {
+      if (currentPaid <= 0 || dto.amountPaise > currentPaid) {
         throw new BadRequestException('Refund cannot exceed total paid amount.');
       }
     } else if (dto.amountPaise > remaining) {
@@ -437,5 +545,139 @@ export class OrdersService {
     });
 
     return this.getById(tailorUserId, orderId);
+  }
+
+  async uploadPhoto(
+    tailorUserId: string,
+    orderId: string,
+    kind: PhotoKind,
+    file: UploadedPhotoFile,
+  ) {
+    await this.assertOwnedOrder(tailorUserId, orderId);
+
+    if (!file || !file.buffer || file.size <= 0) {
+      throw new BadRequestException('A non-empty image file is required.');
+    }
+    const mime = file.mimetype.toLowerCase();
+    if (!ALLOWED_PHOTO_MIMES.has(mime)) {
+      throw new BadRequestException(
+        'Only JPEG, PNG, and WebP images are allowed.',
+      );
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      throw new BadRequestException('Image file size must not exceed 5 MB.');
+    }
+
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    const photoId = randomUUID();
+    const storageKey = `orders/${orderId}/${photoId}.${ext}`;
+
+    await this.photoStorage.save(storageKey, file.buffer);
+
+    const created = await this.prisma.orderPhoto.create({
+      data: {
+        id: photoId,
+        orderId,
+        ownerTailorId: tailorUserId,
+        kind,
+        storageKey,
+        mimeType: mime,
+        sizeBytes: file.size,
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: tailorUserId,
+      action: AuditAction.CREATE,
+      entityType: 'order_photo',
+      entityId: created.id,
+      metadata: { orderId, kind, sizeBytes: file.size },
+    });
+
+    return created;
+  }
+
+  async getPhotoFile(tailorUserId: string, orderId: string, photoId: string) {
+    const order = await this.assertOwnedOrder(tailorUserId, orderId);
+    const photo = order.photos.find((p) => p.id === photoId);
+    if (!photo) {
+      throw new NotFoundException('Photo not found.');
+    }
+
+    const buffer = await this.photoStorage.read(photo.storageKey);
+    return { photo, buffer };
+  }
+
+  async deletePhoto(tailorUserId: string, orderId: string, photoId: string) {
+    const order = await this.assertOwnedOrder(tailorUserId, orderId);
+    const photo = order.photos.find((p) => p.id === photoId);
+    if (!photo) {
+      throw new NotFoundException('Photo not found.');
+    }
+
+    await this.photoStorage.delete(photo.storageKey);
+    await this.prisma.orderPhoto.delete({ where: { id: photoId } });
+
+    await this.audit.log({
+      actorUserId: tailorUserId,
+      action: AuditAction.DELETE,
+      entityType: 'order_photo',
+      entityId: photoId,
+      metadata: { orderId },
+    });
+
+    return { deleted: true };
+  }
+
+  async sendReadyNotification(tailorUserId: string, orderId: string) {
+    const order = await this.assertOwnedOrder(tailorUserId, orderId);
+    if (order.status !== OrderStatus.READY) {
+      throw new BadRequestException(
+        'Ready-for-pickup notification can only be sent when order status is READY.',
+      );
+    }
+
+    const phone =
+      order.customer.phoneEncrypted === 'DELETED'
+        ? null
+        : this.crypto.decrypt(order.customer.phoneEncrypted);
+    if (!phone) {
+      throw new BadRequestException('Customer phone number is unavailable.');
+    }
+
+    const balancePaise = this.computeBalancePaise(
+      order.pricePaise,
+      this.computePaidPaise(order.payments),
+    );
+    const balanceRupees =
+      balancePaise % 100 === 0
+        ? `₹${Math.floor(balancePaise / 100)}`
+        : `₹${(balancePaise / 100).toFixed(2)}`;
+    const message =
+      `ThaiyalSync: Your ${order.garmentType} order (${order.orderNumber}) is ready for pickup.` +
+      (balancePaise > 0 ? ` Pending balance: ${balanceRupees}.` : '');
+
+    await this.smsSender.sendReadyForPickup(phone, message);
+
+    const log = await this.prisma.notificationLog.create({
+      data: {
+        orderId,
+        ownerTailorId: tailorUserId,
+        channel: 'SMS_MOCK',
+        recipientLast4: order.customer.phoneLast4,
+        message,
+        status: 'MOCK_SENT',
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: tailorUserId,
+      action: AuditAction.CREATE,
+      entityType: 'notification',
+      entityId: log.id,
+      metadata: { orderId, channel: 'SMS_MOCK' },
+    });
+
+    return log;
   }
 }

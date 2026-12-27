@@ -142,6 +142,7 @@ class OrderModel {
   const OrderModel({
     required this.id,
     required this.orderNumber,
+    required this.qrToken,
     required this.customerId,
     required this.customerName,
     required this.phoneLast4,
@@ -161,6 +162,7 @@ class OrderModel {
 
   final String id;
   final String orderNumber;
+  final String qrToken;
   final String customerId;
   final String customerName;
   final String phoneLast4;
@@ -181,6 +183,7 @@ class OrderModel {
     return OrderModel(
       id: json['id'] as String,
       orderNumber: json['orderNumber'] as String? ?? '',
+      qrToken: json['qrToken'] as String? ?? '',
       customerId: json['customerId'] as String,
       customerName: json['customerName'] as String? ?? '',
       phoneLast4: json['phoneLast4'] as String? ?? '0000',
@@ -256,16 +259,75 @@ class PaymentRecordModel {
   }
 }
 
+class OrderPhotoModel {
+  const OrderPhotoModel({
+    required this.id,
+    required this.orderId,
+    required this.kind,
+    required this.mimeType,
+    required this.sizeBytes,
+  });
+
+  final String id;
+  final String orderId;
+  final String kind;
+  final String mimeType;
+  final int sizeBytes;
+
+  factory OrderPhotoModel.fromJson(Map<String, dynamic> json) {
+    return OrderPhotoModel(
+      id: json['id'] as String,
+      orderId: json['orderId'] as String,
+      kind: json['kind'] as String? ?? 'CLOTH',
+      mimeType: json['mimeType'] as String? ?? 'image/jpeg',
+      sizeBytes: json['sizeBytes'] as int? ?? 0,
+    );
+  }
+}
+
+class NotificationLogModel {
+  const NotificationLogModel({
+    required this.id,
+    required this.channel,
+    required this.recipientLast4,
+    required this.message,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String channel;
+  final String recipientLast4;
+  final String message;
+  final String status;
+  final DateTime createdAt;
+
+  factory NotificationLogModel.fromJson(Map<String, dynamic> json) {
+    return NotificationLogModel(
+      id: json['id'] as String,
+      channel: json['channel'] as String? ?? 'SMS_MOCK',
+      recipientLast4: json['recipientLast4'] as String? ?? '0000',
+      message: json['message'] as String? ?? '',
+      status: json['status'] as String? ?? 'MOCK_SENT',
+      createdAt: DateTime.parse(json['createdAt'] as String),
+    );
+  }
+}
+
 class OrderDetailModel {
   const OrderDetailModel({
     required this.order,
     required this.statusHistory,
     required this.payments,
+    required this.photos,
+    required this.notifications,
   });
 
   final OrderModel order;
   final List<OrderStatusHistoryEntry> statusHistory;
   final List<PaymentRecordModel> payments;
+  final List<OrderPhotoModel> photos;
+  final List<NotificationLogModel> notifications;
 
   factory OrderDetailModel.fromJson(Map<String, dynamic> json) {
     return OrderDetailModel(
@@ -275,6 +337,12 @@ class OrderDetailModel {
           .toList(),
       payments: (json['payments'] as List<dynamic>? ?? [])
           .map((e) => PaymentRecordModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      photos: (json['photos'] as List<dynamic>? ?? [])
+          .map((e) => OrderPhotoModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      notifications: (json['notifications'] as List<dynamic>? ?? [])
+          .map((e) => NotificationLogModel.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
   }

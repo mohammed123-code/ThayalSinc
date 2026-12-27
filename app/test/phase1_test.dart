@@ -1,13 +1,70 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thaiyalsync_app/app.dart';
 import 'package:thaiyalsync_app/core/config/app_config.dart';
+import 'package:thaiyalsync_app/core/models/user_model.dart';
 import 'package:thaiyalsync_app/core/network/api_client.dart';
 import 'package:thaiyalsync_app/core/theme/app_theme.dart';
 import 'package:thaiyalsync_app/core/widgets/responsive_shell.dart';
+import 'package:thaiyalsync_app/core/widgets/tailor_widgets.dart';
+import 'package:thaiyalsync_app/features/auth/login_screen.dart';
+import 'package:thaiyalsync_app/features/auth/otp_screen.dart';
 import 'package:thaiyalsync_app/features/auth/role_selection_screen.dart';
+import 'package:thaiyalsync_app/features/home/home_screen.dart';
+import 'package:thaiyalsync_app/features/profile/profile_screen.dart';
 
 void main() {
+  const customerOnly = UserModel(
+    id: 'cust-1',
+    phoneLast4: '1111',
+    displayName: 'Ananya',
+    preferredLanguage: 'en',
+    unitPreference: 'in',
+    roles: [
+      UserRoleEntry(role: AppRole.customer, status: RoleStatus.active),
+    ],
+    activeRoles: [AppRole.customer],
+  );
+
+  const tailorUser = UserModel(
+    id: 'tailor-1',
+    phoneLast4: '3210',
+    displayName: 'Meera',
+    preferredLanguage: 'ta',
+    unitPreference: 'in',
+    roles: [
+      UserRoleEntry(role: AppRole.homeTailor, status: RoleStatus.active),
+      UserRoleEntry(role: AppRole.serviceProvider, status: RoleStatus.pending),
+    ],
+    activeRoles: [AppRole.homeTailor],
+  );
+
+  const orgOwnerUser = UserModel(
+    id: 'owner-1',
+    phoneLast4: '2222',
+    displayName: 'Karthik',
+    preferredLanguage: 'en',
+    unitPreference: 'cm',
+    roles: [
+      UserRoleEntry(role: AppRole.orgOwner, status: RoleStatus.active),
+    ],
+    activeRoles: [AppRole.orgOwner],
+  );
+
+  const dualRoleUser = UserModel(
+    id: 'dual-1',
+    phoneLast4: '4444',
+    displayName: 'Priya',
+    preferredLanguage: 'en',
+    unitPreference: 'in',
+    roles: [
+      UserRoleEntry(role: AppRole.customer, status: RoleStatus.active),
+      UserRoleEntry(role: AppRole.homeTailor, status: RoleStatus.active),
+    ],
+    activeRoles: [AppRole.customer, AppRole.homeTailor],
+  );
+
   test('AppTheme uses light mode and deep maroon accent', () {
     final theme = AppTheme.light();
     expect(theme.brightness, Brightness.light);
@@ -24,6 +81,133 @@ void main() {
     expect(AppConfig.apiBaseUrl, 'http://localhost:3000/api/v1');
 
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('allowedDestinationsFor & route guards enforce role-based access', () {
+    expect(
+      allowedDestinationsFor(customerOnly),
+      [AppDestination.home, AppDestination.orders, AppDestination.profile],
+    );
+    expect(canAccessDestination(customerOnly, AppDestination.customers), isFalse);
+    expect(canAccessDestination(customerOnly, AppDestination.machines), isFalse);
+
+    const tailorMenu = [
+      AppDestination.home,
+      AppDestination.customers,
+      AppDestination.orders,
+      AppDestination.machines,
+      AppDestination.profile,
+    ];
+    expect(allowedDestinationsFor(tailorUser), tailorMenu);
+    expect(allowedDestinationsFor(orgOwnerUser), tailorMenu);
+    expect(allowedDestinationsFor(dualRoleUser), tailorMenu);
+  });
+
+  testWidgets('Customer sees 3 nav items and is guarded from Customers route',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AuthenticatedShell(
+          api: ApiClient(),
+          user: customerOnly,
+          language: 'en',
+          onLanguageChanged: (_) {},
+          onUserUpdated: (_) {},
+          onSignOut: () {},
+          initialDestination: AppDestination.customers,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.text('Home'), findsWidgets);
+    expect(find.text('Orders'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('Customers'), findsNothing);
+    expect(find.text('Machines'), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('Dual-role user sees full 5-item tailor menu with SewingMachineIcon',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AuthenticatedShell(
+          api: ApiClient(),
+          user: dualRoleUser,
+          language: 'en',
+          onLanguageChanged: (_) {},
+          onUserUpdated: (_) {},
+          onSignOut: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    expect(find.text('Customers'), findsOneWidget);
+    expect(find.text('Machines'), findsOneWidget);
+    expect(find.byType(SewingMachineIcon), findsWidgets);
+  });
+
+  testWidgets('Customer Home shows customer-focused text and Coming soon',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        theme: null,
+        home: Scaffold(
+          body: HomeScreen(user: customerOnly, language: 'en'),
+        ),
+      ),
+    );
+
+    expect(find.text('My Orders'), findsOneWidget);
+    expect(find.text('Coming soon'), findsOneWidget);
+    expect(find.textContaining('late orders'), findsNothing);
+    expect(find.textContaining('pending balance'), findsNothing);
+    expect(find.textContaining('Phase 3'), findsNothing);
+  });
+
+  testWidgets('Tamil role badges and Tamil tagline render properly',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AuthenticatedShell(
+          api: ApiClient(),
+          user: tailorUser,
+          language: 'ta',
+          onLanguageChanged: (_) {},
+          onUserUpdated: (_) {},
+          onSignOut: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.text('ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'),
+      findsWidgets,
+    );
+    expect(find.text('வீட்டுத் தையல்காரர்'), findsOneWidget);
+    expect(find.text('சேவை வழங்குநர் (ஒப்புதல் தேவை)'), findsOneWidget);
+    expect(find.text('விரைவில் வருகிறது'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('RoleSelectionScreen allows signup roles and hides ORG_TAILOR/ADMIN',
@@ -46,38 +230,6 @@ void main() {
     expect(find.text('Needs approval'), findsOneWidget);
     expect(find.text('Organisation Tailor'), findsNothing);
     expect(find.text('Admin'), findsNothing);
-  });
-
-  testWidgets('ResponsiveShell renders bottom nav on mobile width',
-      (tester) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: ResponsiveShell(
-          selectedIndex: 0,
-          onSelect: (_) {},
-          destinations: const [
-            NavDestinationItem(
-              label: 'Home',
-              icon: Icons.home_outlined,
-              selectedIcon: Icons.home,
-            ),
-            NavDestinationItem(
-              label: 'Profile',
-              icon: Icons.person_outline,
-              selectedIcon: Icons.person,
-            ),
-          ],
-          body: const Text('Body'),
-        ),
-      ),
-    );
-
-    expect(find.byType(NavigationBar), findsOneWidget);
   });
 
   testWidgets('ResponsiveShell renders web sidebar with Material ancestor',
@@ -111,7 +263,6 @@ void main() {
 
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(ListTile), findsNWidgets(2));
-    // Verify each ListTile sits inside a Material painted with AppColors.surface.
     final listTileMaterial = find.ancestor(
       of: find.byType(ListTile).first,
       matching: find.byWidgetPredicate(
@@ -119,5 +270,59 @@ void main() {
       ),
     );
     expect(listTileMaterial, findsOneWidget);
+  });
+
+  testWidgets('Tamil screens & 5-tab nav render without overflow on small Android (360x640)',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final screens = <Widget>[
+      AuthenticatedShell(
+        api: ApiClient(),
+        user: tailorUser,
+        language: 'ta',
+        onLanguageChanged: (_) {},
+        onUserUpdated: (_) {},
+        onSignOut: () {},
+      ),
+      LoginScreen(
+        api: ApiClient(),
+        language: 'ta',
+        onLanguageChanged: (_) {},
+        onOtpSent: (_, __) {},
+      ),
+      OtpScreen(
+        api: ApiClient(),
+        language: 'ta',
+        phone: '+919876543210',
+        devCode: '123456',
+        onVerified: (_, __) {},
+        onBack: () {},
+      ),
+      RoleSelectionScreen(
+        api: ApiClient(),
+        language: 'ta',
+        onRolesSaved: (_) {},
+      ),
+      Scaffold(
+        body: ProfileScreen(
+          api: ApiClient(),
+          user: tailorUser,
+          language: 'ta',
+          onLanguageChanged: (_) {},
+          onUserUpdated: (_) {},
+          onSignOut: () {},
+          onOpenAdminConsole: () {},
+        ),
+      ),
+    ];
+
+    for (final screen in screens) {
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: screen));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
   });
 }

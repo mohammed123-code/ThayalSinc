@@ -23,12 +23,14 @@ class LoadingStateView extends StatelessWidget {
 class EmptyStateView extends StatelessWidget {
   const EmptyStateView({
     super.key,
-    required this.icon,
+    this.icon,
+    this.iconWidget,
     required this.title,
     this.subtitle,
-  });
+  }) : assert(icon != null || iconWidget != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? iconWidget;
   final String title;
   final String? subtitle;
 
@@ -40,7 +42,7 @@ class EmptyStateView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: AppColors.textSecondary),
+            iconWidget ?? Icon(icon, size: 40, color: AppColors.textSecondary),
             const SizedBox(height: 12),
             Text(
               title,

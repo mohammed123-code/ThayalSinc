@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/user_model.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/tailor_widgets.dart';
 
 /// Multi-role signup selection.
 /// Only allows: CUSTOMER, HOME_TAILOR, ORG_OWNER, and SERVICE_PROVIDER (pending).
@@ -67,99 +68,95 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     final isSelected = _selected.contains(role);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
+      child: Material(
+        color: isSelected ? AppColors.maroonTint : AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          setState(() {
-            if (isSelected) {
-              _selected.remove(role);
-            } else {
-              _selected.add(role);
-            }
-          });
-        },
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.maroonTint : AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected ? AppColors.maroon : AppColors.border,
-              width: isSelected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                color: isSelected ? AppColors.maroon : AppColors.textSecondary,
-                size: 28,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            setState(() {
+              if (isSelected) {
+                _selected.remove(role);
+              } else {
+                _selected.add(role);
+              }
+            });
+          },
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected ? AppColors.maroon : AppColors.border,
+                width: isSelected ? 1.5 : 1,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    icon,
+                    color:
+                        isSelected ? AppColors.maroon : AppColors.textSecondary,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
                             title,
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
                             ),
                           ),
-                        ),
-                        if (badge != null) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
+                          if (badge != null)
+                            StatusBadge(
+                              label: badge,
+                              icon: Icons.hourglass_empty_outlined,
+                              color: AppColors.warning,
+                              backgroundColor: AppColors.background,
                             ),
-                            decoration: BoxDecoration(
-                              color: AppColors.background,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Text(
-                              badge,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.warning,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Checkbox(
-                value: isSelected,
-                activeColor: AppColors.maroon,
-                onChanged: (v) {
-                  setState(() {
-                    if (v == true) {
-                      _selected.add(role);
-                    } else {
-                      _selected.remove(role);
-                    }
-                  });
-                },
-              ),
-            ],
+                Checkbox(
+                  value: isSelected,
+                  activeColor: AppColors.maroon,
+                  onChanged: (v) {
+                    setState(() {
+                      if (v == true) {
+                        _selected.add(role);
+                      } else {
+                        _selected.remove(role);
+                      }
+                    });
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -175,18 +172,28 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
+              constraints: const BoxConstraints(maxWidth: 560),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  SewingMachineBanner(
+                    height: 58,
+                    caption: _isTa
+                        ? 'ஒருமுறை அளவிடுங்கள், எப்போதும் தையுங்கள்.'
+                        : 'Measure once, stitch always.',
+                  ),
+                  const SizedBox(height: 10),
+                  const MeasuringTapeRule(height: 8),
+                  const SizedBox(height: 14),
                   Text(
                     _isTa
                         ? 'ThaiyalSync-ஐ எவ்வாறு பயன்படுத்துவீர்கள்?'
                         : 'How will you use ThaiyalSync?',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
                         ),
                   ),
                   const SizedBox(height: 6),
@@ -194,9 +201,12 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     _isTa
                         ? 'ஒன்றுக்கும் மேற்பட்ட பொறுப்புகளைத் தேர்ந்தெடுக்கலாம். நிறுவனத் தையல்காரர் அழைப்பின் மூலம் மட்டுமே சேர்க்கப்படுவர்.'
                         : 'You can select more than one role. Organisation Tailors join by invitation only.',
-                    style: const TextStyle(color: AppColors.textSecondary),
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
-                  const SizedBox(height: 20),
+                  const StitchDivider(verticalPadding: 16),
                   _roleCard(
                     role: AppRole.customer,
                     icon: Icons.person_outline,
@@ -207,7 +217,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   ),
                   _roleCard(
                     role: AppRole.homeTailor,
-                    icon: Icons.content_cut,
+                    icon: Icons.content_cut_outlined,
                     title: _isTa ? 'வீட்டுத் தையல்காரர்' : 'Home Tailor',
                     description: _isTa
                         ? 'வாடிக்கையாளர்கள், ஆர்டர்கள் மற்றும் இயந்திரங்களை நிர்வகிக்கவும்.'

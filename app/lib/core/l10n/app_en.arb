@@ -50,11 +50,9 @@
   "complete": "Complete",
   "resolutionNotes": "Resolution notes",
   "verifyOwnershipCheck": "I verified ownership of the unlinked records",
-  "comingInPhase2": "Available in Phase 2",
-  "comingInPhase3": "Available in Phase 3",
-  "comingInPhase6": "Available in Phase 6",
+  "comingSoon": "Coming soon",
   "homeReadyTitle": "Welcome to ThaiyalSync",
-  "homeReadySubtitle": "Order summaries will appear here once Orders are enabled in Phase 3.",
+  "homeReadySubtitle": "Your stitching orders, status updates and pickup notices will appear here soon.",
   "retry": "Retry",
   "loading": "Loading...",
   "emptyState": "Nothing here yet."

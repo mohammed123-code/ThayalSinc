@@ -68,6 +68,10 @@ class UserModel {
   final List<AppRole> activeRoles;
 
   bool get isAdmin => activeRoles.contains(AppRole.admin);
+  bool get isTailorOrOwner =>
+      activeRoles.contains(AppRole.homeTailor) ||
+      activeRoles.contains(AppRole.orgTailor) ||
+      activeRoles.contains(AppRole.orgOwner);
   bool get needsRoleSelection => roles.isEmpty;
 
   factory UserModel.fromJson(Map<String, dynamic> json) {

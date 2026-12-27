@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/user_model.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/tailor_widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -84,7 +85,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 controller: reasonController,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  labelText: _isTa ? 'காரணம் (விருப்பத்திற்குரியது)' : 'Reason (optional)',
+                  labelText: _isTa
+                      ? 'காரணம் (விருப்பத்திற்குரியது)'
+                      : 'Reason (optional)',
                 ),
               ),
               const SizedBox(height: 12),
@@ -160,30 +163,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionCard(
+                title: _isTa ? 'சுயவிவரம்' : 'Your Profile',
+                subtitle: _isTa
+                    ? 'தொலைபேசி: ******${widget.user.phoneLast4}'
+                    : 'Phone: ******${widget.user.phoneLast4}',
+                trailing: const Icon(
+                  Icons.person_outline,
+                  color: AppColors.maroon,
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _isTa ? 'தொலைபேசி: ******${widget.user.phoneLast4}' : 'Phone: ******${widget.user.phoneLast4}',
-                      style: const TextStyle(color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 16),
                     TextField(
                       controller: _nameController,
                       decoration: InputDecoration(
                         labelText: _isTa ? 'பெயர்' : 'Display name',
+                        prefixIcon: const Icon(Icons.badge_outlined),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(_isTa ? 'மொழி' : 'Language'),
+                    const SizedBox(height: 18),
+                    Text(
+                      _isTa ? 'மொழி' : 'Language',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     SegmentedButton<String>(
                       segments: const [
@@ -191,65 +203,105 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ButtonSegment(value: 'ta', label: Text('தமிழ்')),
                       ],
                       selected: {widget.language},
-                      onSelectionChanged: (s) => widget.onLanguageChanged(s.first),
+                      onSelectionChanged: (s) =>
+                          widget.onLanguageChanged(s.first),
                     ),
-                    const SizedBox(height: 16),
-                    Text(_isTa ? 'அளவீட்டு அலகு' : 'Measurement unit'),
+                    const SizedBox(height: 18),
+                    Text(
+                      _isTa ? 'அளவீட்டு அலகு' : 'Measurement unit',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     SegmentedButton<String>(
                       segments: [
                         ButtonSegment(
                           value: 'in',
-                          label: Text(_isTa ? 'அங்குலம் (in)' : 'Inches (in)'),
+                          label: Text(
+                            _isTa ? 'அங்குலம் (in)' : 'Inches (in)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         ButtonSegment(
                           value: 'cm',
-                          label: Text(_isTa ? 'செ.மீ (cm)' : 'Centimetres (cm)'),
+                          label: Text(
+                            _isTa ? 'செ.மீ (cm)' : 'Centimetres (cm)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                       selected: {_unit},
-                      onSelectionChanged: (s) => setState(() => _unit = s.first),
+                      onSelectionChanged: (s) =>
+                          setState(() => _unit = s.first),
                     ),
                     if (_statusMessage != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _statusMessage!,
-                        style: const TextStyle(color: AppColors.maroon),
+                      const SizedBox(height: 14),
+                      StatusBadge(
+                        label: _statusMessage!,
+                        icon: Icons.info_outline,
+                        color: AppColors.maroon,
+                        backgroundColor: AppColors.maroonTint,
                       ),
                     ],
                     const SizedBox(height: 20),
                     FilledButton(
                       onPressed: _saving ? null : _saveProfile,
-                      child: Text(_isTa ? 'சேமி' : 'Save'),
+                      child: Text(
+                        _saving
+                            ? (_isTa ? 'சேமிக்கிறது...' : 'Saving...')
+                            : (_isTa ? 'சேமி' : 'Save'),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            if (widget.user.isAdmin) ...[
-              OutlinedButton.icon(
-                onPressed: widget.onOpenAdminConsole,
-                icon: const Icon(Icons.admin_panel_settings_outlined),
-                label: Text(_isTa ? 'நிர்வாகப் பலகம்' : 'Admin Console'),
+              const SizedBox(height: 16),
+              SectionCard(
+                title: _isTa ? 'கணக்கு மற்றும் தனியுரிமை' : 'Account & Privacy',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.user.isAdmin) ...[
+                      OutlinedButton.icon(
+                        onPressed: widget.onOpenAdminConsole,
+                        icon: const Icon(Icons.admin_panel_settings_outlined),
+                        label: Text(
+                          _isTa ? 'நிர்வாகப் பலகம்' : 'Admin Console',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    OutlinedButton.icon(
+                      onPressed: _openDeletionDialog,
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text(
+                        _isTa
+                            ? 'தரவு நீக்கக் கோரிக்கை'
+                            : 'Request data deletion',
+                      ),
+                    ),
+                    const StitchDivider(verticalPadding: 14),
+                    TextButton.icon(
+                      onPressed: widget.onSignOut,
+                      icon: const Icon(
+                        Icons.logout_outlined,
+                        color: AppColors.error,
+                      ),
+                      label: Text(
+                        _isTa ? 'வெளியேறு' : 'Sign out',
+                        style: const TextStyle(
+                          color: AppColors.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
             ],
-            OutlinedButton.icon(
-              onPressed: _openDeletionDialog,
-              icon: const Icon(Icons.delete_outline),
-              label: Text(_isTa ? 'தரவு நீக்கக் கோரிக்கை' : 'Request data deletion'),
-            ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: widget.onSignOut,
-              icon: const Icon(Icons.logout, color: AppColors.error),
-              label: Text(
-                _isTa ? 'வெளியேறு' : 'Sign out',
-                style: const TextStyle(color: AppColors.error),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

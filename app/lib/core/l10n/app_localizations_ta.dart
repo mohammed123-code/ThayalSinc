@@ -167,20 +167,14 @@ class AppLocalizationsTa extends AppLocalizations {
       'இணைக்கப்படாத பதிவுகளின் உரிமையைச் சரிபார்த்தேன்';
 
   @override
-  String get comingInPhase2 => 'கட்டம் 2-ல் கிடைக்கும்';
-
-  @override
-  String get comingInPhase3 => 'கட்டம் 3-ல் கிடைக்கும்';
-
-  @override
-  String get comingInPhase6 => 'கட்டம் 6-ல் கிடைக்கும்';
+  String get comingSoon => 'விரைவில் வருகிறது';
 
   @override
   String get homeReadyTitle => 'ThaiyalSync-க்கு வரவேற்கிறோம்';
 
   @override
   String get homeReadySubtitle =>
-      'கட்டம் 3-ல் ஆர்டர்கள் இயக்கப்பட்டதும் சுருக்கம் இங்கே தோன்றும்.';
+      'உங்கள் தையல் ஆர்டர்கள், நிலை புதுப்பிப்புகள் மற்றும் பெற்றுக்கொள்ளும் அறிவிப்புகள் விரைவில் இங்கே காட்டப்படும்.';
 
   @override
   String get retry => 'மீண்டும் முயற்சி செய்';

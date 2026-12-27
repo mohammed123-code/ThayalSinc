@@ -395,23 +395,11 @@ abstract class AppLocalizations {
   /// **'I verified ownership of the unlinked records'**
   String get verifyOwnershipCheck;
 
-  /// No description provided for @comingInPhase2.
+  /// No description provided for @comingSoon.
   ///
   /// In en, this message translates to:
-  /// **'Available in Phase 2'**
-  String get comingInPhase2;
-
-  /// No description provided for @comingInPhase3.
-  ///
-  /// In en, this message translates to:
-  /// **'Available in Phase 3'**
-  String get comingInPhase3;
-
-  /// No description provided for @comingInPhase6.
-  ///
-  /// In en, this message translates to:
-  /// **'Available in Phase 6'**
-  String get comingInPhase6;
+  /// **'Coming soon'**
+  String get comingSoon;
 
   /// No description provided for @homeReadyTitle.
   ///
@@ -422,7 +410,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeReadySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Order summaries will appear here once Orders are enabled in Phase 3.'**
+  /// **'Your stitching orders, status updates and pickup notices will appear here soon.'**
   String get homeReadySubtitle;
 
   /// No description provided for @retry.

@@ -164,20 +164,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'I verified ownership of the unlinked records';
 
   @override
-  String get comingInPhase2 => 'Available in Phase 2';
-
-  @override
-  String get comingInPhase3 => 'Available in Phase 3';
-
-  @override
-  String get comingInPhase6 => 'Available in Phase 6';
+  String get comingSoon => 'Coming soon';
 
   @override
   String get homeReadyTitle => 'Welcome to ThaiyalSync';
 
   @override
   String get homeReadySubtitle =>
-      'Order summaries will appear here once Orders are enabled in Phase 3.';
+      'Your stitching orders, status updates and pickup notices will appear here soon.';
 
   @override
   String get retry => 'Retry';

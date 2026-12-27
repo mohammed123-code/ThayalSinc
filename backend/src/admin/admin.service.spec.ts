@@ -39,6 +39,9 @@ describe('AdminService & RolesGuard', () => {
       measurement: {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
+      order: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       auditLog: {
         create: jest.fn().mockImplementation(async ({ data }) => {
           auditLogs.push(data);

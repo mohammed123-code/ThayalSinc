@@ -11,6 +11,7 @@ import { validateEnv } from './config/env.validation';
 import { CustomersModule } from './customers/customers.module';
 import { HealthModule } from './health/health.module';
 import { MeasurementsModule } from './measurements/measurements.module';
+import { OrdersModule } from './orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TemplatesModule } from './templates/templates.module';
 import { UsersModule } from './users/users.module';
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module';
     CustomersModule,
     TemplatesModule,
     MeasurementsModule,
+    OrdersModule,
   ],
   providers: [
     {

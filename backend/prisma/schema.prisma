@@ -89,6 +89,12 @@ model User {
   customTemplates  MeasurementTemplate[] @relation("TemplateOwner")
   measurements     Measurement[]         @relation("MeasurementRecorder")
 
+  // Phase 3A relations
+  ownedOrders      Order[]               @relation("OrderOwner")
+  orderChanges     OrderStatusHistory[]  @relation("OrderStatusChanger")
+  ownedPayments    Payment[]             @relation("PaymentOwner")
+  recordedPayments Payment[]             @relation("PaymentRecorder")
+
   @@map("users")
 }
 
@@ -189,6 +195,7 @@ model Customer {
   ownerTailor  User          @relation("CustomerOwner", fields: [ownerTailorId], references: [id], onDelete: Cascade)
   linkedUser   User?         @relation("CustomerLinkedUser", fields: [linkedUserId], references: [id], onDelete: SetNull)
   measurements Measurement[]
+  orders       Order[]
 
   @@index([ownerTailorId, isArchived])
   @@index([ownerTailorId, phoneHash])
@@ -252,10 +259,105 @@ model Measurement {
   customer   Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
   template   MeasurementTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
   recordedBy User                @relation("MeasurementRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  orders     Order[]
 
   @@unique([customerId, templateId, versionNumber])
   @@index([customerId, templateId, versionNumber])
   @@index([recheckDueAt])
   @@map("measurements")
+}
+
+// ============================================================
+// Phase 3A Tables: Orders, Status History, Payments (paise)
+// ============================================================
+
+enum OrderStatus {
+  RECEIVED
+  CUTTING
+  STITCHING
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentType {
+  ADVANCE
+  PARTIAL
+  BALANCE
+  REFUND
+}
+
+enum PaymentMethod {
+  CASH
+  UPI_MANUAL
+  CARD_MANUAL
+  OTHER
+}
+
+model Order {
+  id                  String      @id @default(uuid()) @db.Uuid
+  orderNumber         String      @unique @map("order_number") @db.VarChar(32)
+  ownerTailorId       String      @map("owner_tailor_id") @db.Uuid
+  customerId          String      @map("customer_id") @db.Uuid
+  measurementId       String?     @map("measurement_id") @db.Uuid
+  measurementSnapshot Json?       @map("measurement_snapshot")
+  garmentType         String      @map("garment_type") @db.VarChar(80)
+  quantity            Int         @default(1)
+  notesEncrypted      String?     @map("notes_encrypted")
+  dueDate             DateTime    @map("due_date")
+  pricePaise          Int         @map("price_paise")
+  status              OrderStatus @default(RECEIVED)
+  deliveredAt         DateTime?   @map("delivered_at")
+  cancelledAt         DateTime?   @map("cancelled_at")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  ownerTailor   User                 @relation("OrderOwner", fields: [ownerTailorId], references: [id], onDelete: Cascade)
+  customer      Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  measurement   Measurement?         @relation(fields: [measurementId], references: [id], onDelete: SetNull)
+  statusHistory OrderStatusHistory[]
+  payments      Payment[]
+
+  @@index([ownerTailorId, status])
+  @@index([ownerTailorId, dueDate])
+  @@index([customerId])
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id          String       @id @default(uuid()) @db.Uuid
+  orderId     String       @map("order_id") @db.Uuid
+  fromStatus  OrderStatus? @map("from_status")
+  toStatus    OrderStatus  @map("to_status")
+  changedById String       @map("changed_by_id") @db.Uuid
+  notes       String?      @db.VarChar(500)
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User  @relation("OrderStatusChanger", fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+  orderId       String        @map("order_id") @db.Uuid
+  ownerTailorId String        @map("owner_tailor_id") @db.Uuid
+  amountPaise   Int           @map("amount_paise")
+  paymentType   PaymentType   @map("payment_type")
+  method        PaymentMethod @default(CASH)
+  notes         String?       @db.VarChar(300)
+  recordedById  String        @map("recorded_by_id") @db.Uuid
+  paidAt        DateTime      @default(now()) @map("paid_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ownerTailor User  @relation("PaymentOwner", fields: [ownerTailorId], references: [id], onDelete: Cascade)
+  recordedBy  User  @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId, paidAt])
+  @@index([ownerTailorId])
+  @@map("payments")
 }
 

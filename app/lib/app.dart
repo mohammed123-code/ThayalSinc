@@ -13,6 +13,7 @@ import 'features/auth/otp_screen.dart';
 import 'features/auth/role_selection_screen.dart';
 import 'features/customers/customers_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/orders/orders_screen.dart';
 import 'features/profile/profile_screen.dart';
 
 enum AppDestination { home, customers, orders, machines, profile }
@@ -130,6 +131,7 @@ class _AuthenticatedShellState extends State<AuthenticatedShell> {
   ) {
     return switch (guardedDestination) {
       AppDestination.home => HomeScreen(
+          api: widget.api,
           user: widget.user,
           language: widget.language,
         ),
@@ -138,17 +140,18 @@ class _AuthenticatedShellState extends State<AuthenticatedShell> {
           language: widget.language,
           defaultUnit: widget.user.unitPreference,
         ),
-      AppDestination.orders => EmptyStateView(
-          icon: Icons.receipt_long_outlined,
-          title: isTa ? 'ஆர்டர்கள்' : 'Orders',
-          subtitle: widget.user.isTailorOrOwner
-              ? (isTa
-                  ? 'விரைவில் வருகிறது — ஆர்டர் நிலை மற்றும் கட்டணங்கள் இங்கே நிர்வகிக்கப்படும்.'
-                  : 'Coming soon — order tracking, photos and payments will appear here.')
-              : (isTa
+      AppDestination.orders => widget.user.isTailorOrOwner
+          ? OrdersScreen(
+              api: widget.api,
+              language: widget.language,
+            )
+          : EmptyStateView(
+              icon: Icons.receipt_long_outlined,
+              title: isTa ? 'ஆர்டர்கள்' : 'Orders',
+              subtitle: isTa
                   ? 'விரைவில் வருகிறது — உங்கள் தையல் ஆர்டர்கள் இங்கே காட்டப்படும்.'
-                  : 'Coming soon — your stitching orders will appear here.'),
-        ),
+                  : 'Coming soon — your stitching orders will appear here.',
+            ),
       AppDestination.machines => EmptyStateView(
           iconWidget: const SewingMachineIcon(
             size: 44,

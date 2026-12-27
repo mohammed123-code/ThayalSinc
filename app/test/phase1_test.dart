@@ -14,6 +14,8 @@ import 'package:thaiyalsync_app/features/auth/role_selection_screen.dart';
 import 'package:thaiyalsync_app/features/customers/customer_form_screen.dart';
 import 'package:thaiyalsync_app/features/customers/customers_screen.dart';
 import 'package:thaiyalsync_app/features/home/home_screen.dart';
+import 'package:thaiyalsync_app/features/orders/order_models.dart';
+import 'package:thaiyalsync_app/features/orders/orders_screen.dart';
 import 'package:thaiyalsync_app/features/profile/profile_screen.dart';
 
 void main() {
@@ -166,10 +168,14 @@ void main() {
   testWidgets('Customer Home shows customer-focused text and Coming soon',
       (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        theme: null,
+      MaterialApp(
+        theme: ThemeData.light(),
         home: Scaffold(
-          body: HomeScreen(user: customerOnly, language: 'en'),
+          body: HomeScreen(
+            api: ApiClient(),
+            user: customerOnly,
+            language: 'en',
+          ),
         ),
       ),
     );
@@ -179,6 +185,50 @@ void main() {
     expect(find.textContaining('late orders'), findsNothing);
     expect(find.textContaining('pending balance'), findsNothing);
     expect(find.textContaining('Phase 3'), findsNothing);
+  });
+
+  test('formatRupees formats whole paise cleanly without floating point', () {
+    expect(formatRupees(80000), '₹800');
+    expect(formatRupees(30000), '₹300');
+    expect(formatRupees(50000), '₹500');
+    expect(formatRupees(50050), '₹500.50');
+  });
+
+  testWidgets('Tailor Home shows Today at a Glance & New order button, and OrdersScreen renders',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: HomeScreen(
+            api: ApiClient(),
+            user: tailorUser,
+            language: 'en',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Today at a Glance'), findsOneWidget);
+    expect(find.text('New order'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: OrdersScreen(
+            api: ApiClient(),
+            language: 'ta',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('புதிய ஆர்டர்'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Tamil role badges and Tamil tagline render properly',
@@ -208,7 +258,8 @@ void main() {
     );
     expect(find.text('வீட்டுத் தையல்காரர்'), findsOneWidget);
     expect(find.text('சேவை வழங்குநர் (ஒப்புதல் தேவை)'), findsOneWidget);
-    expect(find.text('விரைவில் வருகிறது'), findsOneWidget);
+    expect(find.text('இன்றைய நிலை'), findsOneWidget);
+    expect(find.text('புதிய ஆர்டர்'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

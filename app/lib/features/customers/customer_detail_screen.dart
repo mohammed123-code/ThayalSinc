@@ -3,6 +3,7 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/tailor_widgets.dart';
+import '../orders/order_form_screen.dart';
 import 'customer_form_screen.dart';
 import 'customer_models.dart';
 import 'measurement_entry_screen.dart';
@@ -219,6 +220,32 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                                               const Icon(Icons.history_outlined),
                                           label: Text(
                                             _isTa ? 'வரலாறு' : 'History',
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: 170,
+                                        child: OutlinedButton.icon(
+                                          onPressed: () async {
+                                            await Navigator.push<bool>(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) => OrderFormScreen(
+                                                  api: widget.api,
+                                                  language: widget.language,
+                                                  initialCustomerId:
+                                                      _customer!.id,
+                                                  initialCustomerName:
+                                                      _customer!.name,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          icon: const Icon(
+                                            Icons.receipt_long_outlined,
+                                          ),
+                                          label: Text(
+                                            _isTa ? 'புதிய ஆர்டர்' : 'New order',
                                           ),
                                         ),
                                       ),

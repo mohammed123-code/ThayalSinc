@@ -6,6 +6,7 @@ import {
 import {
   AuditAction,
   DeletionRequestStatus,
+  Prisma,
   RoleStatus,
 } from '@prisma/client';
 import { randomBytes } from 'crypto';
@@ -212,6 +213,18 @@ export class AdminService {
 
         if (targetIds.size > 0) {
           const ids = Array.from(targetIds);
+
+          // Scrub personal data from orders (notes & measurement snapshot) while
+          // preserving non-PII financial ledger records (pricePaise, payments).
+          await tx.order.updateMany({
+            where: { customerId: { in: ids } },
+            data: {
+              measurementId: null,
+              measurementSnapshot: Prisma.JsonNull,
+              notesEncrypted: null,
+            },
+          });
+
           await tx.measurement.deleteMany({
             where: { customerId: { in: ids } },
           });

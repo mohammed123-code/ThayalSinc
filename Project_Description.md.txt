@@ -1,0 +1,122 @@
+PROJECT: ThaiyalSync, a web and mobile app for tailors
+Use the name "ThaiyalSync" everywhere in the app.
+Tagline: Measure once, stitch always.
+
+1. GOAL
+Tailors measure a customer once and reuse it, track orders, share work
+with trusted tailors, work in organisations and get machine servicing.
+
+2. USERS
+- Customer: sees own measurements, orders, payments and sharing requests.
+- Home tailor: manages own customers, orders and machines.
+- Organisation owner: adds tailors, assigns work, sees progress.
+- Organisation tailor: sees only orders assigned to them.
+- Service provider: lists machine services and a phone number.
+- Admin: approves service providers and handles complaints.
+
+3. FEATURES
+Login
+- Phone number with OTP, role-based access.
+
+Customers and measurements
+- Add and search customers. Family profiles under one phone number.
+- Templates for shirt, pant, blouse, churidar, etc., plus custom fields.
+- Every change is saved as a new dated version, in inches or cm.
+- Remind the tailor to re-check old measurements.
+- Customers without smartphones are managed by the tailor.
+
+Orders
+- Garment type, measurement version, cloth photo, design photo, notes,
+  due date and price.
+- Status: received, cutting, stitching, ready, delivered, cancelled.
+- QR tag for each cloth bundle.
+- Advance and balance records (no online payment in version 1).
+- Ready-for-pickup notification.
+
+Sharing work
+- Tailors connect by request and acceptance.
+- Original tailor picks an order and a friend; customer approves in the
+  app or web (or by SMS code if they have no smartphone); friend accepts.
+- Friend sees only what that order needs. Phone number stays hidden.
+- Access ends on delivery or when the order is taken back.
+- Record cloth handover and each tailor's share of payment.
+
+Organisations
+- Invite tailors, assign and reassign orders, view workload and delays.
+- Owner can see organisation orders; customers are told this.
+
+My machines and services
+- Tailor adds brand, model, type, purchase date and own photo of machine.
+- List service providers by area, supported brands and services
+  (repair, oiling, motor, parts, annual service).
+- "Call" button opens the phone dialler.
+- "Request service" saves the request with status and service history.
+- Service due reminders.
+
+4. PRIVACY AND SECURITY
+- A customer's data is visible only to that customer and their tailor,
+  plus the sharing and organisation cases above.
+- Check permissions in the backend for every request.
+- HTTPS and encrypted storage. Encrypt phone numbers and measurements,
+  and keep phone number search working securely.
+- Log who viewed or changed customer data.
+- Photos in private storage with expiring links.
+- Customers can request data deletion.
+
+5. UI DESIGN
+- Light theme only: white and warm off-white, dark grey text, one accent
+  colour (deep maroon or indigo).
+- Sewing machine, thread, cloth and measuring tape imagery, using my own
+  or properly licensed photos.
+- Familiar layout: bottom tabs on mobile (Home, Customers, Orders,
+  Machines, Profile), sidebar on web.
+- Large buttons, simple words, English and Tamil.
+- Neat spacing, thin borders, few shadows, consistent icons.
+- Avoid: dark mode, purple gradients, glass effects, emoji icons, fake
+  statistics and oversized marketing banners.
+- Home screen: orders due today, late orders, pending balance, and a
+  "New order" button.
+- Include empty, loading and error states.
+
+6. TECH STACK (use exactly this, do not substitute)
+- Android and web app: Flutter (Dart), one codebase, responsive layouts.
+- Backend: NestJS with TypeScript, REST API.
+- Database: PostgreSQL with Prisma, relational tables and migrations.
+- Login: phone OTP with Firebase Auth, mocked in development.
+- SMS messages: separate SMS provider, mocked in development.
+- Photos: Cloudflare R2, private storage with expiring links.
+- Offline drafts: local storage on the device and browser.
+- Testing: Flutter tests for the app, Jest for the backend.
+- Code and CI: GitHub and GitHub Actions.
+- Hosting: Railway or Render for backend and database,
+  Cloudflare Pages for the Flutter web app.
+- Error tracking: Sentry.
+- Public website: Next.js, built later.
+
+7. DATABASE TABLES (starting point)
+users, customers, measurements, orders, connections, shares,
+organisations, organisation_members, payments, machines, providers,
+service_requests, audit_logs
+
+8. PLATFORMS
+Build Android and web first. Keep the code iOS-compatible, but do not
+set up or release iOS until I ask.
+
+9. BUILD PHASES
+1) Design system, login and roles
+2) Customers and measurements
+3) Orders, photos, status, payments and offline drafts
+4) Sharing work
+5) Organisations
+6) Machines and services
+7) Later: iOS, public website, full offline sync, Tamil voice entry,
+   AI delivery date prediction
+
+10. INSTRUCTIONS FOR THE AI
+- Don't write code yet. First show the folder structure, database tables,
+  API list and screen list for Phase 1 and Phase 2.
+- Build one phase at a time and wait for my approval.
+- Use current stable versions and check official documentation.
+- Write tests, especially that one user cannot read another's data.
+- Keep secrets in environment files and never commit them.
+- Do not leave placeholder buttons or invented data.

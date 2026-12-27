@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// Phase 1 Enums
+// ============================================================
+
+enum AppRole {
+  CUSTOMER
+  HOME_TAILOR
+  ORG_OWNER
+  ORG_TAILOR
+  SERVICE_PROVIDER
+  ADMIN
+}
+
+enum RoleStatus {
+  ACTIVE
+  PENDING
+  REJECTED
+  REVOKED
+}
+
+enum Language {
+  en
+  ta
+}
+
+enum MeasurementUnit {
+  in
+  cm
+}
+
+enum AuditAction {
+  VIEW
+  CREATE
+  UPDATE
+  DELETE
+  EXPORT
+  DELETION_REQUEST
+  DELETION_RESOLVE
+  ROLE_GRANT
+  ROLE_APPROVE
+  ROLE_REJECT
+  ROLE_REVOKE
+  ADMIN_BOOTSTRAP
+}
+
+enum DeletionRequestStatus {
+  PENDING
+  IN_REVIEW
+  COMPLETED
+  REJECTED
+}
+
+// ============================================================
+// Phase 1 Tables
+// ============================================================
+
+model User {
+  id                String          @id @default(uuid()) @db.Uuid
+  firebaseUid       String?         @unique @map("firebase_uid")
+  phoneEncrypted    String          @map("phone_encrypted")
+  phoneHash         String          @unique @map("phone_hash")
+  phoneLast4        String          @map("phone_last4") @db.VarChar(4)
+  displayName       String          @default("") @map("display_name") @db.VarChar(120)
+  preferredLanguage Language        @default(en) @map("preferred_language")
+  unitPreference    MeasurementUnit @default(in) @map("unit_preference")
+  isActive          Boolean         @default(true) @map("is_active")
+  deletedAt         DateTime?       @map("deleted_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  roles            UserRole[]            @relation("UserRoles")
+  grantedRoles     UserRole[]            @relation("RoleGrantedBy")
+  auditLogs        AuditLog[]            @relation("AuditActor")
+  deletionRequests DataDeletionRequest[] @relation("DeletionRequester")
+  resolvedDeletion DataDeletionRequest[] @relation("DeletionResolver")
+
+  @@map("users")
+}
+
+model UserRole {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  role      AppRole
+  status    RoleStatus @default(PENDING)
+  grantedBy String?    @map("granted_by") @db.Uuid
+  notes     String?
+  grantedAt DateTime?  @map("granted_at")
+  revokedAt DateTime?  @map("revoked_at")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  user    User  @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  granter User? @relation("RoleGrantedBy", fields: [grantedBy], references: [id], onDelete: SetNull)
+
+  @@unique([userId, role])
+  @@index([role, status])
+  @@map("user_roles")
+}
+
+model OtpChallenge {
+  id             String    @id @default(uuid()) @db.Uuid
+  phoneHash      String    @map("phone_hash")
+  codeHash       String    @map("code_hash")
+  ipAddress      String?   @map("ip_address") @db.VarChar(64)
+  verifyAttempts Int       @default(0) @map("verify_attempts")
+  maxAttempts    Int       @default(5) @map("max_attempts")
+  expiresAt      DateTime  @map("expires_at")
+  consumedAt     DateTime? @map("consumed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([phoneHash, createdAt])
+  @@map("otp_challenges")
+}
+
+model AuditLog {
+  id          String      @id @default(uuid()) @db.Uuid
+  actorUserId String?     @map("actor_user_id") @db.Uuid
+  action      AuditAction
+  entityType  String      @map("entity_type") @db.VarChar(64)
+  entityId    String?     @map("entity_id") @db.VarChar(64)
+  metadata    Json        @default("{}")
+  ipAddress   String?     @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model DataDeletionRequest {
+  id                         String                @id @default(uuid()) @db.Uuid
+  userId                     String                @map("user_id") @db.Uuid
+  reason                     String?               @db.VarChar(500)
+  status                     DeletionRequestStatus @default(PENDING)
+  includesUnlinkedRecords    Boolean               @default(false) @map("includes_unlinked_records")
+  unlinkedOwnershipVerified  Boolean               @default(false) @map("unlinked_ownership_verified")
+  resolutionNotes            String?               @map("resolution_notes") @db.VarChar(1000)
+  requestedAt                DateTime              @default(now()) @map("requested_at")
+  resolvedAt                 DateTime?             @map("resolved_at")
+  resolvedBy                 String?               @map("resolved_by") @db.Uuid
+
+  user     User  @relation("DeletionRequester", fields: [userId], references: [id], onDelete: Restrict)
+  resolver User? @relation("DeletionResolver", fields: [resolvedBy], references: [id], onDelete: SetNull)
+
+  @@index([status, requestedAt])
+  @@index([userId])
+  @@map("data_deletion_requests")
+}
